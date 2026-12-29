@@ -85,7 +85,7 @@ export default function TestsPage({ onOpenStudent, onPreviewFile }) {
           </div>
           <div className="chip-row">
             {weakList.map(({ student, avg }) => (
-              <button key={student.id} type="button" className="chip" style={{ background: "var(--surface)", color: "var(--pending-ink)", borderColor: "var(--pending)" }} onClick={() => onOpenStudent(student.id)}>
+              <button key={student.id} type="button" className="chip" style={{ background: "var(--bg-surface)", color: "var(--pending-ink)", borderColor: "var(--pending)" }} onClick={() => onOpenStudent(student.id)}>
                 {student.name} · <span className="tnum">{avg}%</span>
               </button>
             ))}
@@ -105,7 +105,7 @@ export default function TestsPage({ onOpenStudent, onPreviewFile }) {
                     <div className="row-title">{t.title}</div>
                     <div className="row-sub">{t.subject} · {t.studentClass} · {formatDate(t.date)} · Max {t.maxMarks}</div>
                   </div>
-                  <div style={{ width: 48, height: 48, borderRadius: 999, background: avgPct !== null ? "var(--primary-soft)" : "var(--surface-2)", color: "var(--primary)", display: "grid", placeItems: "center", fontWeight: 800, fontSize: "0.82rem", flexShrink: 0 }} className="tnum">
+                  <div style={{ width: 48, height: 48, borderRadius: 999, background: avgPct !== null ? "var(--accent-soft)" : "var(--bg-surface-2)", color: "var(--text)", border: "1px solid var(--border)", display: "grid", placeItems: "center", fontWeight: 800, fontSize: "0.82rem", flexShrink: 0 }} className="tnum">
                     {avgPct !== null ? `${avgPct}%` : "—"}
                   </div>
                 </div>

@@ -29,6 +29,10 @@ import {
   genId,
   getCachedTheme,
   setCachedTheme,
+  getCachedThemeOptions,
+  setCachedThemeOptions,
+  normalizeThemeOptions,
+  THEME_OPTIONS_DEFAULTS,
   buildSampleDocs,
   genReceiptNo,
   getCurrentMonthKey,
@@ -125,6 +129,18 @@ function applyThemeToDom(themeId) {
   setCachedTheme(valid);
 }
 
+function applyThemeOptionsToDom(rawOpts) {
+  const opts = normalizeThemeOptions(rawOpts);
+  const el = document.documentElement;
+  el.setAttribute("data-glow", opts.glow);
+  el.setAttribute("data-surface", opts.surface);
+  el.setAttribute("data-radius", opts.radius);
+  el.setAttribute("data-density", opts.density);
+  el.setAttribute("data-shell", opts.shell);
+  el.setAttribute("data-motion", opts.motion);
+  setCachedThemeOptions(opts);
+}
+
 export function StoreProvider({ children }) {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -137,6 +153,7 @@ export function StoreProvider({ children }) {
     ...DEFAULT_SETTINGS,
     theme: getCachedTheme(),
   }));
+  const [themeOptions, setThemeOptions] = useState(() => getCachedThemeOptions());
 
   const [students, setStudents] = useState([]);
   const [payments, setPayments] = useState([]);
@@ -164,10 +181,29 @@ export function StoreProvider({ children }) {
     toastTimer.current = setTimeout(() => setToast(null), 3200);
   }, []);
 
-  // Apply initial cached theme immediately on mount
+  // Apply initial cached theme & customization options immediately on mount
   useEffect(() => {
     applyThemeToDom(settings.theme);
   }, [settings.theme]);
+
+  useEffect(() => {
+    applyThemeOptionsToDom(themeOptions);
+  }, [themeOptions]);
+
+  const updateThemeOptions = useCallback((patch) => {
+    setThemeOptions((prev) => {
+      const next = normalizeThemeOptions({ ...prev, ...patch });
+      applyThemeOptionsToDom(next);
+      return next;
+    });
+  }, []);
+
+  const resetThemeOptions = useCallback(() => {
+    const next = { ...THEME_OPTIONS_DEFAULTS };
+    setThemeOptions(next);
+    applyThemeOptionsToDom(next);
+    showToast("Theme options reset to spec defaults", "info");
+  }, [showToast]);
 
   // Network online/offline listeners
   useEffect(() => {
@@ -1097,6 +1133,9 @@ export function StoreProvider({ children }) {
     profile,
     settings,
     updateSettings,
+    themeOptions,
+    updateThemeOptions,
+    resetThemeOptions,
     students,
     payments,
     attendance,

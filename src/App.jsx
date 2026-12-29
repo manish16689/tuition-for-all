@@ -26,6 +26,7 @@ import { hasPinLock } from "./utils/helpers.js";
 function AppContent() {
   const { user, authReady, dataLoading, toast, deleteStudent, clearAllAccountData, showToast } = useStore();
   const [route, setRoute] = useState("home");
+  const [profileTab, setProfileTab] = useState("institute");
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [locked, setLocked] = useState(() => hasPinLock());
 
@@ -54,6 +55,12 @@ function AppContent() {
     setSelectedStudentId(id);
     setRoute("studentProfile");
     window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
+  const handleNavigate = (targetRoute, tab) => {
+    if (targetRoute === "profile" && tab) setProfileTab(tab);
+    else if (targetRoute === "profile" && !tab) setProfileTab("institute");
+    setRoute(targetRoute);
   };
 
   if (!authReady) {
@@ -86,7 +93,7 @@ function AppContent() {
     <>
       <AppShell
         route={route}
-        onNavigate={setRoute}
+        onNavigate={handleNavigate}
         onOpenSearch={() => setSearchOpen(true)}
         onAddStudent={() => setStudentModal({ initial: null })}
         hideFab={anyModal}
@@ -100,7 +107,7 @@ function AppContent() {
 
         {route === "home" && (
           <HomePage
-            onNavigate={setRoute}
+            onNavigate={handleNavigate}
             onAddStudent={() => setStudentModal({ initial: null })}
             onOpenStudent={openStudent}
             onRecordPayment={(student, monthKey, existing) => setPaymentModal({ student, monthKey, existing })}
@@ -169,6 +176,8 @@ function AppContent() {
 
         {route === "profile" && (
           <ProfilePage
+            key={profileTab}
+            initialTab={profileTab}
             onConfirmClear={() =>
               setConfirmModal({
                 title: "Clear all account data?",

@@ -320,6 +320,116 @@ export const THEME_PRESETS = [
   },
 ];
 
+export const PALETTE_FAMILIES = [
+  { id: "neutral", label: "Neutral", dot: "#343A40" },
+  { id: "teal", label: "Teal", dot: "#52796F" },
+  { id: "warm", label: "Warm", dot: "#723D46" },
+];
+
+export const PALETTE_PRIMITIVES = [
+  {
+    group: "Neutral Greyscale",
+    colors: [
+      { name: "Bright Snow", hex: "#F8F9FA" },
+      { name: "Platinum", hex: "#E9ECEF" },
+      { name: "Alabaster Grey", hex: "#DEE2E6" },
+      { name: "Pale Slate Light", hex: "#CED4DA" },
+      { name: "Pale Slate Mid", hex: "#ADB5BD" },
+      { name: "Slate Grey", hex: "#6C757D" },
+      { name: "Iron Grey", hex: "#495057" },
+      { name: "Gunmetal", hex: "#343A40" },
+      { name: "Shadow Grey", hex: "#212529" },
+    ],
+  },
+  {
+    group: "Botanical Teal",
+    colors: [
+      { name: "Ash Grey", hex: "#CAD2C5" },
+      { name: "Muted Teal", hex: "#84A98C" },
+      { name: "Deep Teal", hex: "#52796F" },
+      { name: "Dark Slate Grey", hex: "#354F52" },
+      { name: "Charcoal Blue", hex: "#2F3E46" },
+    ],
+  },
+  {
+    group: "Warm Earthy",
+    colors: [
+      { name: "Dry Sage", hex: "#C9CBA3" },
+      { name: "Soft Peach", hex: "#FFE1A8" },
+      { name: "Vibrant Coral", hex: "#E26D5C" },
+      { name: "Wine Plum", hex: "#723D46" },
+      { name: "Mauve Shadow", hex: "#472D30" },
+    ],
+  },
+];
+
+export const DEFAULT_THEME_OPTIONS = {
+  glow: "on",          // "on" | "off"
+  surface: "glass",    // "glass" | "solid"
+  radius: "soft",      // "soft" | "balanced" | "crisp"
+  density: "comfortable", // "comfortable" | "compact"
+  shell: "open",       // "open" | "framed"
+  motion: "full",      // "full" | "reduced"
+};
+
+export const THEME_OPTION_GROUPS = [
+  {
+    key: "glow",
+    label: "Ambient Top Glow",
+    desc: "Subtle radial gradients at the top edge of the canvas.",
+    options: [
+      { value: "on", label: "On" },
+      { value: "off", label: "Off" },
+    ],
+  },
+  {
+    key: "surface",
+    label: "Surface Depth",
+    desc: "Frosted translucent glass blur (12px–14px) or opaque flat cards.",
+    options: [
+      { value: "glass", label: "Frosted" },
+      { value: "solid", label: "Solid" },
+    ],
+  },
+  {
+    key: "radius",
+    label: "Corner Geometry",
+    desc: "Outer shell, card, input, and pill rounding discipline.",
+    options: [
+      { value: "soft", label: "Soft · Pill" },
+      { value: "balanced", label: "Balanced" },
+      { value: "crisp", label: "Crisp" },
+    ],
+  },
+  {
+    key: "density",
+    label: "Spacing Density",
+    desc: "Adjust card padding and vertical stack spacing rhythm.",
+    options: [
+      { value: "comfortable", label: "Comfortable" },
+      { value: "compact", label: "Compact" },
+    ],
+  },
+  {
+    key: "shell",
+    label: "Web Bento Shell",
+    desc: "Full ambient canvas or framed 24px rounded desktop container.",
+    options: [
+      { value: "open", label: "Open" },
+      { value: "framed", label: "Framed 24px" },
+    ],
+  },
+  {
+    key: "motion",
+    label: "Motion & Micro-interactions",
+    desc: "Smooth 180ms transitions & tactile press, or reduced motion.",
+    options: [
+      { value: "full", label: "Smooth" },
+      { value: "reduced", label: "Reduced" },
+    ],
+  },
+];
+
 export const DEFAULT_BRAND_NAME = "TuitionDesk";
 
 export const DEFAULT_SETTINGS = {

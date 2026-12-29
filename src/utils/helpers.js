@@ -580,6 +580,46 @@ export function setCachedTheme(theme) {
   }
 }
 
+const THEME_OPTIONS_KEY = "td_theme_opts_v4";
+
+export const THEME_OPTIONS_DEFAULTS = {
+  glow: "on",
+  surface: "glass",
+  radius: "soft",
+  density: "comfortable",
+  shell: "open",
+  motion: "full",
+};
+
+export function normalizeThemeOptions(raw = {}) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    glow: src.glow === "off" ? "off" : "on",
+    surface: src.surface === "solid" ? "solid" : "glass",
+    radius: ["soft", "balanced", "crisp"].includes(src.radius) ? src.radius : "soft",
+    density: src.density === "compact" ? "compact" : "comfortable",
+    shell: src.shell === "framed" ? "framed" : "open",
+    motion: src.motion === "reduced" ? "reduced" : "full",
+  };
+}
+
+export function getCachedThemeOptions() {
+  try {
+    const raw = localStorage.getItem(THEME_OPTIONS_KEY);
+    return raw ? normalizeThemeOptions(JSON.parse(raw)) : { ...THEME_OPTIONS_DEFAULTS };
+  } catch {
+    return { ...THEME_OPTIONS_DEFAULTS };
+  }
+}
+
+export function setCachedThemeOptions(opts) {
+  try {
+    localStorage.setItem(THEME_OPTIONS_KEY, JSON.stringify(normalizeThemeOptions(opts)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function getLocalGeminiKey() {
   try {
     return localStorage.getItem(GEMINI_KEY_STORAGE) || "";

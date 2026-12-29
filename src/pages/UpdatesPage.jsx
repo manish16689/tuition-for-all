@@ -213,8 +213,8 @@ export default function UpdatesPage() {
               )}
             </div>
 
-            <div style={{ background: "var(--surface-2)", borderRadius: 12, padding: 12, fontSize: "0.84rem", whiteSpace: "pre-wrap" }}>
-              <div className="muted" style={{ fontSize: "0.72rem", marginBottom: 4 }}>
+            <div style={{ background: "var(--bg-surface-2)", border: "1px solid var(--border)", borderRadius: "var(--radius-sm)", padding: 12, fontSize: "0.84rem", whiteSpace: "pre-wrap" }}>
+              <div className="muted" style={{ fontSize: "0.75rem", marginBottom: 4 }}>
                 Preview for {remaining[0]?.name || queue[0]?.name || "Student"}
               </div>
               {(remaining[0] || queue[0]) ? buildForStudent(remaining[0] || queue[0]) : "Add students to preview personalized messages."}

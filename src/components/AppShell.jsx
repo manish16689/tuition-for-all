@@ -21,7 +21,7 @@ import {
   Palette,
 } from "lucide-react";
 import { useStore } from "../hooks/useFirestoreStore.jsx";
-import { THEME_PRESETS } from "../data/ncert.js";
+import { THEME_PRESETS, PALETTE_FAMILIES } from "../data/ncert.js";
 import { getInitials, computeMonthlyFeeStats, getCurrentMonthKey } from "../utils/helpers.js";
 
 export function Avatar({ photoURL, name, size = "" }) {
@@ -46,7 +46,18 @@ export function Avatar({ photoURL, name, size = "" }) {
 }
 
 export default function AppShell({ route, onNavigate, onOpenSearch, children }) {
-  const { user, settings, updateSettings, students, payments, online, pendingWrites, signOutUser } = useStore();
+  const {
+    user,
+    settings,
+    updateSettings,
+    themeOptions,
+    updateThemeOptions,
+    students,
+    payments,
+    online,
+    pendingWrites,
+    signOutUser,
+  } = useStore();
   const [moreOpen, setMoreOpen] = useState(false);
   const [deskMoreOpen, setDeskMoreOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
@@ -56,22 +67,24 @@ export default function AppShell({ route, onNavigate, onOpenSearch, children }) 
   const activeRoute = route === "studentProfile" ? "students" : route === "homework" ? "attendance" : route;
   const logoSrc = settings.customLogo || "./icons/icon.svg";
 
-  const isDark = String(settings.theme || "neutral-light").endsWith("-dark");
+  const currentTheme = String(settings.theme || "neutral-light");
+  const isDark = currentTheme.endsWith("-dark");
+  const currentFamily = ["neutral", "teal", "warm"].includes(currentTheme.split("-")[0])
+    ? currentTheme.split("-")[0]
+    : "neutral";
   const syncLabel = !online ? "Offline · saved" : pendingWrites ? "Syncing…" : "Synced";
   const syncDotCls = `sync-dot ${!online ? "offline" : pendingWrites ? "syncing" : ""}`;
 
-  const go = (id) => {
+  const go = (id, tab) => {
     setMoreOpen(false);
     setDeskMoreOpen(false);
     setThemeOpen(false);
-    onNavigate(id);
+    onNavigate(id, tab);
     window.scrollTo({ top: 0, behavior: "instant" });
   };
 
   const toggleLightDark = () => {
-    const family = String(settings.theme || "neutral-light").split("-")[0];
-    const safeFamily = ["neutral", "teal", "warm"].includes(family) ? family : "neutral";
-    updateSettings({ theme: `${safeFamily}-${isDark ? "light" : "dark"}` });
+    updateSettings({ theme: `${currentFamily}-${isDark ? "light" : "dark"}` });
   };
 
   const desktopNav = [
@@ -155,29 +168,103 @@ export default function AppShell({ route, onNavigate, onOpenSearch, children }) 
             </button>
 
             <div style={{ position: "relative" }}>
-              <button type="button" className="btn-icon" onClick={() => setThemeOpen((v) => !v)} aria-label="Choose theme">
+              <button type="button" className="btn-icon" onClick={() => setThemeOpen((v) => !v)} aria-label="Choose theme" aria-expanded={themeOpen}>
                 <Palette size={17} />
               </button>
               {themeOpen && (
-                <div
-                  className="card card-compact"
-                  style={{ position: "absolute", right: 0, top: 46, width: 210, zIndex: 45, padding: 8, boxShadow: "var(--shadow-lg)" }}
-                >
-                  {THEME_PRESETS.map((t) => (
+                <div className="card card-compact theme-popover" role="dialog" aria-label="Quick theme and design options">
+                  <div className="theme-seg" style={{ width: "100%", justifyContent: "space-between" }} role="group" aria-label="Palette family">
+                    {PALETTE_FAMILIES.map((fam) => (
+                      <button
+                        key={fam.id}
+                        type="button"
+                        className={`theme-seg-btn ${currentFamily === fam.id ? "active" : ""}`}
+                        style={{ flex: 1, padding: "5px 8px" }}
+                        onClick={() => updateSettings({ theme: `${fam.id}-${isDark ? "dark" : "light"}` })}
+                      >
+                        <span className="theme-family-dot" style={{ background: fam.dot }} />
+                        <span>{fam.label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                    {THEME_PRESETS.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`pill-nav-item ${settings.theme === t.id ? "active" : ""}`}
+                        style={{ width: "100%", justifyContent: "flex-start", padding: "6px 10px" }}
+                        onClick={() => updateSettings({ theme: t.id })}
+                      >
+                        <span style={{ width: 13, height: 13, borderRadius: 999, background: t.bg, border: `2px solid ${t.primary}`, flexShrink: 0 }} />
+                        <span>{t.name}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div style={{ height: 1, background: "var(--border)" }} />
+
+                  <div className="theme-pop-toggle">
+                    <span>Ambient glow</span>
                     <button
-                      key={t.id}
                       type="button"
-                      className={`pill-nav-item ${settings.theme === t.id ? "active" : ""}`}
-                      style={{ width: "100%", justifyContent: "flex-start" }}
+                      className={`chip ${themeOptions.glow === "on" ? "active" : ""}`}
+                      style={{ padding: "3px 10px", fontSize: "0.75rem" }}
+                      onClick={() => updateThemeOptions({ glow: themeOptions.glow === "on" ? "off" : "on" })}
+                    >
+                      {themeOptions.glow === "on" ? "On" : "Off"}
+                    </button>
+                  </div>
+
+                  <div className="theme-pop-toggle">
+                    <span>Surface</span>
+                    <button
+                      type="button"
+                      className={`chip ${themeOptions.surface === "glass" ? "active" : ""}`}
+                      style={{ padding: "3px 10px", fontSize: "0.75rem" }}
+                      onClick={() => updateThemeOptions({ surface: themeOptions.surface === "glass" ? "solid" : "glass" })}
+                    >
+                      {themeOptions.surface === "glass" ? "Frosted" : "Solid"}
+                    </button>
+                  </div>
+
+                  <div className="theme-pop-toggle">
+                    <span>Density</span>
+                    <button
+                      type="button"
+                      className={`chip ${themeOptions.density === "compact" ? "active" : ""}`}
+                      style={{ padding: "3px 10px", fontSize: "0.75rem" }}
+                      onClick={() => updateThemeOptions({ density: themeOptions.density === "compact" ? "comfortable" : "compact" })}
+                    >
+                      {themeOptions.density === "compact" ? "Compact" : "Comfy"}
+                    </button>
+                  </div>
+
+                  <div className="theme-pop-toggle">
+                    <span>Corners</span>
+                    <button
+                      type="button"
+                      className="chip"
+                      style={{ padding: "3px 10px", fontSize: "0.75rem" }}
                       onClick={() => {
-                        updateSettings({ theme: t.id });
-                        setThemeOpen(false);
+                        const order = ["soft", "balanced", "crisp"];
+                        const next = order[(order.indexOf(themeOptions.radius) + 1) % order.length];
+                        updateThemeOptions({ radius: next });
                       }}
                     >
-                      <span style={{ width: 14, height: 14, borderRadius: 999, background: t.bg, border: `2px solid ${t.primary}`, flexShrink: 0 }} />
-                      <span>{t.name}</span>
+                      {themeOptions.radius === "soft" ? "Soft" : themeOptions.radius === "balanced" ? "Balanced" : "Crisp"}
                     </button>
-                  ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-xs"
+                    style={{ width: "100%" }}
+                    onClick={() => go("profile", "appearance")}
+                  >
+                    All theme options…
+                  </button>
                 </div>
               )}
             </div>

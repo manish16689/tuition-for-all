@@ -130,24 +130,24 @@ export default function StudentProfilePage({
         <div className="kpi-card">
           <div className="kpi-label">Monthly Fee</div>
           <div className="kpi-val tnum">{formatMoney(effFee, cur)}</div>
-          {student.discount > 0 && <div className="muted" style={{ fontSize: "0.72rem" }}>Incl. {formatMoney(student.discount, cur)} discount</div>}
+          {student.discount > 0 && <div className="muted" style={{ fontSize: "0.75rem" }}>Incl. {formatMoney(student.discount, cur)} discount</div>}
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Total Paid</div>
           <div className="kpi-val tnum" style={{ color: "var(--paid)" }}>{formatMoney(totalPaid, cur)}</div>
-          <div className="muted" style={{ fontSize: "0.72rem" }}>{stuPayments.length} receipt{stuPayments.length === 1 ? "" : "s"}</div>
+          <div className="muted" style={{ fontSize: "0.75rem" }}>{stuPayments.length} receipt{stuPayments.length === 1 ? "" : "s"}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Attendance</div>
           <div className="kpi-val tnum">{allAtt.total ? `${allAtt.pct}%` : "—"}</div>
-          <div className="muted" style={{ fontSize: "0.72rem" }}>{allAtt.present}P · {allAtt.absent}A · HW streak {hwStreak}</div>
+          <div className="muted" style={{ fontSize: "0.75rem" }}>{allAtt.present}P · {allAtt.absent}A · HW streak {hwStreak}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Test Average</div>
           <div className="kpi-val tnum" style={{ color: avgScore !== null && avgScore < 50 ? "var(--pending)" : "var(--text)" }}>
             {avgScore !== null ? `${avgScore}%` : "—"}
           </div>
-          <div className="muted" style={{ fontSize: "0.72rem" }}>{results.length} test{results.length === 1 ? "" : "s"}</div>
+          <div className="muted" style={{ fontSize: "0.75rem" }}>{results.length} test{results.length === 1 ? "" : "s"}</div>
         </div>
       </section>
 
@@ -296,7 +296,7 @@ export default function StudentProfilePage({
                     <div className="row-title">{r.title}</div>
                     <div className="row-sub">{r.subject} · {formatDate(r.date)}</div>
                     <div className="progress-track-surface" style={{ marginTop: 7 }}>
-                      <div className="progress-fill-primary" style={{ width: `${r.pct}%`, background: r.pct < 50 ? "var(--pending)" : r.pct >= 75 ? "var(--paid)" : "var(--primary)" }} />
+                      <div className="progress-fill-primary" style={{ width: `${r.pct}%`, background: r.pct < 50 ? "var(--pending)" : r.pct >= 75 ? "var(--paid)" : "var(--accent)" }} />
                     </div>
                   </div>
                   <div style={{ textAlign: "right" }}>

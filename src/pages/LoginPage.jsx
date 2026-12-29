@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { ShieldCheck, WifiOff, ExternalLink, Sun, Moon } from "lucide-react";
+import { ShieldCheck, WifiOff, ExternalLink, Sun, Moon, SlidersHorizontal, RotateCcw } from "lucide-react";
 import { useStore } from "../hooks/useFirestoreStore.jsx";
-import { THEME_PRESETS } from "../data/ncert.js";
+import { THEME_PRESETS, PALETTE_FAMILIES, THEME_OPTION_GROUPS } from "../data/ncert.js";
 
 function GoogleMark() {
   return (
@@ -23,16 +23,23 @@ export default function LoginPage() {
     standaloneUrl,
     settings,
     updateSettings,
+    themeOptions,
+    updateThemeOptions,
+    resetThemeOptions,
   } = useStore();
   const [mode, setMode] = useState("signin");
-  const isDark = String(settings.theme || "neutral-light").endsWith("-dark");
+  const [customOpen, setCustomOpen] = useState(false);
+
+  const currentTheme = String(settings.theme || "neutral-light");
+  const isDark = currentTheme.endsWith("-dark");
+  const currentFamily = ["neutral", "teal", "warm"].includes(currentTheme.split("-")[0])
+    ? currentTheme.split("-")[0]
+    : "neutral";
   const isNativeApk = typeof window !== "undefined" && Boolean(window.TuitionNative);
   const liveWebUrl = "https://tuitiondesk-273294328138.asia-east1.run.app";
 
   const toggleLightDark = () => {
-    const family = String(settings.theme || "neutral-light").split("-")[0];
-    const safeFamily = ["neutral", "teal", "warm"].includes(family) ? family : "neutral";
-    updateSettings({ theme: `${safeFamily}-${isDark ? "light" : "dark"}` });
+    updateSettings({ theme: `${currentFamily}-${isDark ? "light" : "dark"}` });
   };
 
   return (
@@ -131,19 +138,89 @@ export default function LoginPage() {
           </div>
         )}
 
-        <div className="theme-swatches" role="group" aria-label="Choose theme">
-          {THEME_PRESETS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              title={t.name}
-              aria-label={t.name}
-              className={`swatch-btn ${settings.theme === t.id ? "active" : ""}`}
-              style={{ background: t.id.endsWith("-dark") ? t.bg : t.primary === "#212529" ? "#F8F9FA" : t.primary }}
-              onClick={() => updateSettings({ theme: t.id })}
-            />
-          ))}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, flexWrap: "wrap" }}>
+          <div className="theme-swatches" role="group" aria-label="Choose theme">
+            {THEME_PRESETS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                title={t.name}
+                aria-label={t.name}
+                className={`swatch-btn ${settings.theme === t.id ? "active" : ""}`}
+                style={{ background: t.id.endsWith("-dark") ? t.bg : t.primary === "#212529" ? "#F8F9FA" : t.primary }}
+                onClick={() => updateSettings({ theme: t.id })}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            className={`btn btn-surface btn-xs ${customOpen ? "active" : ""}`}
+            aria-expanded={customOpen}
+            onClick={() => setCustomOpen((v) => !v)}
+          >
+            <SlidersHorizontal size={13} /> Theme Options
+          </button>
         </div>
+
+        {customOpen && (
+          <div className="login-customize-panel" role="region" aria-label="Theme customization options">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <strong style={{ fontSize: "0.84rem" }}>Theme Options</strong>
+              <button type="button" className="btn btn-soft btn-xs" onClick={resetThemeOptions}>
+                <RotateCcw size={12} /> Reset
+              </button>
+            </div>
+
+            <div className="theme-pop-toggle">
+              <span>Palette</span>
+              <div className="theme-seg">
+                {PALETTE_FAMILIES.map((fam) => (
+                  <button
+                    key={fam.id}
+                    type="button"
+                    className={`theme-seg-btn ${currentFamily === fam.id ? "active" : ""}`}
+                    style={{ padding: "4px 9px", fontSize: "0.75rem" }}
+                    onClick={() => updateSettings({ theme: `${fam.id}-${isDark ? "dark" : "light"}` })}
+                  >
+                    {fam.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="theme-pop-toggle">
+              <span>Mode</span>
+              <div className="theme-seg">
+                <button type="button" className={`theme-seg-btn ${!isDark ? "active" : ""}`} style={{ padding: "4px 10px", fontSize: "0.75rem" }} onClick={() => updateSettings({ theme: `${currentFamily}-light` })}>
+                  Light
+                </button>
+                <button type="button" className={`theme-seg-btn ${isDark ? "active" : ""}`} style={{ padding: "4px 10px", fontSize: "0.75rem" }} onClick={() => updateSettings({ theme: `${currentFamily}-dark` })}>
+                  Dark
+                </button>
+              </div>
+            </div>
+
+            {THEME_OPTION_GROUPS.map((grp) => (
+              <div key={grp.key} className="theme-pop-toggle" style={{ flexWrap: "wrap" }}>
+                <span>{grp.label}</span>
+                <div className="theme-seg">
+                  {grp.options.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`theme-seg-btn ${themeOptions[grp.key] === opt.value ? "active" : ""}`}
+                      style={{ padding: "4px 9px", fontSize: "0.75rem" }}
+                      onClick={() => updateThemeOptions({ [grp.key]: opt.value })}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <p className="muted" style={{ fontSize: "0.78rem" }}>
           By continuing, you agree to our <a href="./privacy.html">Privacy Policy &amp; Terms</a>.

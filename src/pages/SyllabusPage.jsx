@@ -133,7 +133,7 @@ export default function SyllabusPage({ initialTab = "syllabus", onPreviewFile })
           {books.map((bk) => (
             <div key={bk.code} className="card">
               <h2 style={{ fontSize: "1rem", display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-                <BookOpen size={17} color="var(--primary)" /> {bk.book}
+                <BookOpen size={17} color="var(--accent)" /> {bk.book}
               </h2>
               <div className="list-stack" style={{ gap: 8 }}>
                 {bk.chapters.map((ch, idx) => {
@@ -148,7 +148,7 @@ export default function SyllabusPage({ initialTab = "syllabus", onPreviewFile })
                         </span>
                       </button>
                       <div style={{ display: "flex", gap: 6 }}>
-                        <button type="button" className={`chip ${st?.upcomingTest ? "active" : ""}`} style={{ padding: "4px 9px", fontSize: "0.72rem" }} onClick={() => toggleUpcoming(ch, bk.book, url)}>
+                        <button type="button" className={`chip ${st?.upcomingTest ? "active" : ""}`} style={{ padding: "4px 9px", fontSize: "0.75rem" }} onClick={() => toggleUpcoming(ch, bk.book, url)}>
                           {st?.upcomingTest ? "Test Soon" : "Mark Test"}
                         </button>
                         <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-soft btn-xs">

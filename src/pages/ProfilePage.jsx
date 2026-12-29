@@ -16,10 +16,21 @@ import {
   Check,
   ExternalLink,
   HardDrive,
+  Sun,
+  Moon,
+  RotateCcw,
+  Copy,
+  TrendingUp,
 } from "lucide-react";
 import { useStore } from "../hooks/useFirestoreStore.jsx";
 import { Avatar } from "../components/AppShell.jsx";
-import { THEME_PRESETS, TEMPLATE_VARS } from "../data/ncert.js";
+import {
+  THEME_PRESETS,
+  PALETTE_FAMILIES,
+  PALETTE_PRIMITIVES,
+  THEME_OPTION_GROUPS,
+  TEMPLATE_VARS,
+} from "../data/ncert.js";
 import {
   formatMoney,
   getCurrentMonthKey,
@@ -38,12 +49,15 @@ import {
   getBuiltInTemplate,
 } from "../utils/helpers.js";
 
-export default function ProfilePage({ onConfirmClear }) {
+export default function ProfilePage({ initialTab = "institute", onConfirmClear }) {
   const {
     user,
     isAdmin,
     settings,
     updateSettings,
+    themeOptions,
+    updateThemeOptions,
+    resetThemeOptions,
     students,
     payments,
     tests,
@@ -57,7 +71,7 @@ export default function ProfilePage({ onConfirmClear }) {
     showToast,
   } = useStore();
 
-  const [tab, setTab] = useState("institute");
+  const [tab, setTab] = useState(initialTab);
   const [form, setForm] = useState({ ...settings });
   const [saving, setSaving] = useState(false);
   const [geminiKey, setGeminiKey] = useState(() => getLocalGeminiKey());
@@ -274,41 +288,201 @@ export default function ProfilePage({ onConfirmClear }) {
         </form>
       )}
 
-      {tab === "appearance" && (
-        <div className="card">
-          <h2 style={{ fontSize: "1.02rem", marginBottom: 4 }}>Appearance — All 6 Themes</h2>
-          <p className="muted" style={{ fontSize: "0.84rem", marginBottom: 16 }}>
-            Neutral Light &amp; Neutral Dark are the default calm pair. Switch freely anytime — changes sync across devices.
-          </p>
-          <div className="theme-grid">
-            {THEME_PRESETS.map((t) => {
-              const active = settings.theme === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`theme-card ${active ? "active" : ""}`}
-                  onClick={() => updateSettings({ theme: t.id })}
-                >
-                  <div className="theme-preview" style={{ background: t.bg }}>
-                    <div style={{ height: 16, borderRadius: 6, width: "68%", background: t.hero }} />
-                    <div style={{ display: "flex", gap: 5 }}>
-                      <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.primary }} />
-                      <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.surface, border: "1px solid rgba(128,128,128,0.22)" }} />
-                      <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.accent }} />
+      {tab === "appearance" && (() => {
+        const curThemeId = String(settings.theme || "neutral-light");
+        const isDarkTheme = curThemeId.endsWith("-dark");
+        const curFamily = ["neutral", "teal", "warm"].includes(curThemeId.split("-")[0])
+          ? curThemeId.split("-")[0]
+          : "neutral";
+
+        const copyHex = async (hex, label) => {
+          try {
+            if (navigator.clipboard?.writeText) {
+              await navigator.clipboard.writeText(hex);
+            }
+            showToast(`Copied ${label} (${hex})`, "success");
+          } catch {
+            showToast(`${label}: ${hex}`, "info");
+          }
+        };
+
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <div className="card">
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+                <div>
+                  <h2 style={{ fontSize: "1.02rem", marginBottom: 4 }}>Appearance — All 6 Themes</h2>
+                  <p className="muted" style={{ fontSize: "0.84rem" }}>
+                    Pick a palette family and mode, or tap any theme card. Theme preset syncs across devices; visual options apply instantly offline on this device.
+                  </p>
+                </div>
+                <span className="badge badge-neutral mono">{curThemeId}</span>
+              </div>
+
+              <div className="theme-controls-bar">
+                <div className="theme-seg" role="group" aria-label="Palette family">
+                  {PALETTE_FAMILIES.map((fam) => (
+                    <button
+                      key={fam.id}
+                      type="button"
+                      className={`theme-seg-btn ${curFamily === fam.id ? "active" : ""}`}
+                      onClick={() => updateSettings({ theme: `${fam.id}-${isDarkTheme ? "dark" : "light"}` })}
+                    >
+                      <span className="theme-family-dot" style={{ background: fam.dot }} />
+                      <span>{fam.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="theme-seg" role="group" aria-label="Color mode">
+                  <button
+                    type="button"
+                    className={`theme-seg-btn ${!isDarkTheme ? "active" : ""}`}
+                    onClick={() => updateSettings({ theme: `${curFamily}-light` })}
+                  >
+                    <Sun size={14} /> Light
+                  </button>
+                  <button
+                    type="button"
+                    className={`theme-seg-btn ${isDarkTheme ? "active" : ""}`}
+                    onClick={() => updateSettings({ theme: `${curFamily}-dark` })}
+                  >
+                    <Moon size={14} /> Dark
+                  </button>
+                </div>
+              </div>
+
+              <div className="theme-grid">
+                {THEME_PRESETS.map((t) => {
+                  const active = settings.theme === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`theme-card ${active ? "active" : ""}`}
+                      onClick={() => updateSettings({ theme: t.id })}
+                    >
+                      <div className="theme-preview" style={{ background: t.bg }}>
+                        <div style={{ height: 16, borderRadius: 6, width: "68%", background: t.hero }} />
+                        <div style={{ display: "flex", gap: 5 }}>
+                          <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.primary }} />
+                          <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.surface, border: "1px solid rgba(128,128,128,0.22)" }} />
+                          <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.accent }} />
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                        <strong style={{ fontSize: "0.88rem" }}>{t.name}</strong>
+                        {active && <span className="badge badge-paid">Active</span>}
+                      </div>
+                      <div className="muted" style={{ fontSize: "0.75rem", marginTop: 2 }}>{t.subtitle}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="card">
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+                <div>
+                  <h2 style={{ fontSize: "1.02rem", marginBottom: 4 }}>Design System Options</h2>
+                  <p className="muted" style={{ fontSize: "0.84rem" }}>
+                    Fine-tune ambient glow, glass blur, corner geometry, spacing rhythm, bento framing, and motion.
+                  </p>
+                </div>
+                <button type="button" className="btn btn-soft btn-xs" onClick={resetThemeOptions}>
+                  <RotateCcw size={13} /> Reset Defaults
+                </button>
+              </div>
+
+              <div className="theme-options-grid">
+                {THEME_OPTION_GROUPS.map((grp) => (
+                  <div key={grp.key} className="theme-opt-row">
+                    <div className="theme-opt-head">
+                      <strong>{grp.label}</strong>
+                      <span>{grp.desc}</span>
+                    </div>
+                    <div className="theme-seg" style={{ width: "fit-content", maxWidth: "100%", flexWrap: "wrap" }} role="group" aria-label={grp.label}>
+                      {grp.options.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={`theme-seg-btn ${themeOptions[grp.key] === opt.value ? "active" : ""}`}
+                          onClick={() => updateThemeOptions({ [grp.key]: opt.value })}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
-                    <strong style={{ fontSize: "0.88rem" }}>{t.name}</strong>
-                    {active && <span className="badge badge-paid">Active</span>}
+                ))}
+              </div>
+            </div>
+
+            <div className="theme-spec-preview" aria-label="Live contrast and geometry preview">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <div>
+                  <div className="muted" style={{ fontSize: "0.75rem", fontWeight: 600 }}>Live Preview · WCAG AA Checked</div>
+                  <div style={{ fontSize: "1.5rem", fontWeight: 700, marginTop: 2 }} className="tabular">
+                    {formatMoney(24800, cur)}<span className="muted" style={{ fontSize: "1rem", fontWeight: 500 }}>.00</span>
                   </div>
-                  <div className="muted" style={{ fontSize: "0.75rem", marginTop: 2 }}>{t.subtitle}</div>
-                </button>
-              );
-            })}
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <span className="badge badge-paid tabular"><TrendingUp size={12} /> +6.4% Paid</span>
+                  <span className="badge badge-coral-safe">Alert · #212529 ink</span>
+                </div>
+              </div>
+
+              <div className="glass-card" style={{ padding: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>Hairline Surface &amp; Pill Geometry</div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-subtle)", marginTop: 2 }}>
+                    Min 12px font · tabular-nums · single-accent 60/30/10 rhythm
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button type="button" className="btn btn-soft btn-xs" onClick={() => copyHex("var(--accent)", "Accent Token")}>
+                    <Copy size={12} /> Token
+                  </button>
+                  <button type="button" className="btn btn-primary btn-xs" onClick={() => showToast("Primary pill CTA preview", "info")}>
+                    Primary CTA
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div>
+                <h2 style={{ fontSize: "1.02rem", marginBottom: 4 }}>Color Palette Primitives</h2>
+                <p className="muted" style={{ fontSize: "0.84rem" }}>
+                  Tap any swatch to copy its exact hex value. Light captions default to #495057 (7.76:1) instead of #6C757D on #F8F9FA.
+                </p>
+              </div>
+              {PALETTE_PRIMITIVES.map((grp) => (
+                <div key={grp.group} className="primitive-group">
+                  <strong style={{ fontSize: "0.82rem" }}>{grp.group}</strong>
+                  <div className="primitive-grid">
+                    {grp.colors.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        className="primitive-chip"
+                        onClick={() => copyHex(c.hex, c.name)}
+                        title={`Copy ${c.name} (${c.hex})`}
+                      >
+                        <span className="primitive-swatch" style={{ background: c.hex }} />
+                        <span className="primitive-meta">
+                          <strong className="truncate">{c.name}</strong>
+                          <span>{c.hex}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {tab === "messaging" && (
         <form className="card form-grid" onSubmit={saveProfileSettings} style={{ gap: 15 }}>

@@ -768,7 +768,7 @@ export function FileViewerModal({ fileKey, fileName, onClose }) {
             const doc = parser.parseFromString(xml, "application/xml");
             const text = Array.from(doc.getElementsByTagName("a:t")).map((n) => n.textContent).join(" ");
             const card = document.createElement("div");
-            card.style.cssText = "padding:10px;margin-bottom:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface)";
+            card.style.cssText = "padding:10px;margin-bottom:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface)";
             card.textContent = `Slide ${idx + 1}: ${text}`;
             el.appendChild(card);
           });
