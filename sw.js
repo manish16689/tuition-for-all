@@ -1,5 +1,5 @@
 /* TuitionDesk Service Worker — offline app shell caching */
-const CACHE_NAME = 'tuitiondesk-v2.0.0';
+const CACHE_NAME = 'tuitiondesk-v2.1.0';
 const APP_SHELL = [
   './',
   './index.html',

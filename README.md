@@ -65,16 +65,37 @@ TuitionDesk is a zero-build static site. Deploy the repository root directly to 
 - Dynamic CDN viewer libraries (`pdf.js`, `mammoth`, `SheetJS 0.20.3`, `JSZip`) are loaded with verified SHA-384 Subresource Integrity (`integrity`) hashes.
 - See [privacy.html](./privacy.html) for the full Privacy Policy & Terms of Use.
 
+- **Material 3 Redesign & 4 Selectable Themes**
+  - Switch anytime between **Royal Fintech** (indigo), **Minimal Slate** (Notion/Linear monochrome + cobalt), **Warm Editorial** (cream + terracotta), and **Obsidian Dark** (deep dark + emerald/sky) via the top-bar palette button, onboarding wizard, or Settings
+  - Hero collection overview card, quick-action tiles, Material 3 pill bottom navigation, bottom sheets with drag handle, and contextual Floating Action Button
+- **Native Android APK (`android/`)**
+  - Zero-dependency Android WebView wrapper (`com.tuitiondesk.app`, minSdk 24 / targetSdk 35)
+  - Bundles the full app 100% offline under a secure virtual HTTPS origin (`https://appassets.tuitiondesk.app/`) so `localStorage`, `IndexedDB`, and SHA-256 PIN hashing all work seamlessly
+  - Native bridges for **Downloads saving** (`MediaStore`), **WhatsApp PNG receipt sharing** (`SharedFileProvider`), **dynamic status/nav bar theming**, **file uploads**, and **hardware back button** handling
+
+## Android APK
+
+Download the prebuilt signed APK (`tuitiondesk-v2.0.0.apk`, ~815 KB) from the [Releases](https://github.com/manish16689/tuition-for-all/releases) page, or rebuild locally with Android SDK 35:
+
+```bash
+chmod +x android/build.sh
+./android/build.sh
+# Output: android/dist/tuitiondesk-v2.0.0.apk
+```
+
+> Note: Release builds should be signed with your own private release keystore (`KEYSTORE_PATH=... KEYSTORE_PASS=... KEYSTORE_ALIAS=... ./android/build.sh`) before Play Store distribution.
+
 ## Project Structure
 
 ```text
 .
-├── tuition-for-all.html  # Main application (HTML, CSS, JS)
+├── tuition-for-all.html  # Main Material 3 application (HTML, CSS, JS)
 ├── index.html            # Redirects root URL (e.g. GitHub Pages) to tuition-for-all.html
 ├── manifest.json         # PWA Web App Manifest
 ├── sw.js                 # Offline Service Worker (app shell)
 ├── privacy.html          # Privacy Policy & Terms of Use
 ├── icons/                # SVG mark, PWA PNG icons, Apple touch icon, OG image
+├── android/              # Zero-dependency native Android APK wrapper & build.sh
 ├── README.md
 └── LICENSE
 ```

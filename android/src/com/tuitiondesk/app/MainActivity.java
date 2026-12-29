@@ -1,0 +1,385 @@
+package com.tuitiondesk.app;
+
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.res.AssetManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * TuitionDesk native Android WebView shell.
+ * Serves bundled assets from https://appassets.tuitiondesk.app/ so localStorage,
+ * IndexedDB, and Web Crypto (SHA-256 PIN hashing) run under a secure origin 100% offline.
+ */
+public class MainActivity extends Activity {
+    private static final String APP_HOST = "appassets.tuitiondesk.app";
+    private static final String START_URL = "https://" + APP_HOST + "/tuition-for-all.html";
+    private static final int FILE_CHOOSER_REQ = 1042;
+
+    private FrameLayout rootLayout;
+    private WebView webView;
+    private ValueCallback<Uri[]> filePathCallback;
+
+    @Override
+    @SuppressWarnings("SetJavaScriptEnabled")
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.WHITE);
+
+        webView = new WebView(this);
+        rootLayout.addView(webView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(rootLayout);
+
+        // Edge-to-edge / cutout / gesture bar padding
+        rootLayout.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.graphics.Insets sys = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()
+                );
+                v.setPadding(sys.left, sys.top, sys.right, sys.bottom);
+                return WindowInsets.CONSUMED;
+            } else {
+                v.setPadding(
+                        insets.getSystemWindowInsetLeft(),
+                        insets.getSystemWindowInsetTop(),
+                        insets.getSystemWindowInsetRight(),
+                        insets.getSystemWindowInsetBottom()
+                );
+                return insets.consumeSystemWindowInsets();
+            }
+        });
+
+        WebSettings ws = webView.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
+        ws.setAllowFileAccess(false);
+        ws.setAllowContentAccess(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+        ws.setSupportZoom(false);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+
+        webView.addJavascriptInterface(new TuitionNativeBridge(), "TuitionNative");
+
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri url = request.getUrl();
+                if (APP_HOST.equalsIgnoreCase(url.getHost())) {
+                    return serveBundledAsset(url.getPath());
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri url = request.getUrl();
+                String host = url.getHost();
+                if (APP_HOST.equalsIgnoreCase(host)) {
+                    return false;
+                }
+                openExternalUri(url);
+                return true;
+            }
+        });
+
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);
+                }
+                filePathCallback = callback;
+                try {
+                    Intent intent = params.createIntent();
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    startActivityForResult(intent, FILE_CHOOSER_REQ);
+                    return true;
+                } catch (Exception e) {
+                    filePathCallback = null;
+                    try {
+                        Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                        fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                        fallback.setType("*/*");
+                        filePathCallback = callback;
+                        startActivityForResult(Intent.createChooser(fallback, "Select file"), FILE_CHOOSER_REQ);
+                        return true;
+                    } catch (Exception ex) {
+                        filePathCallback = null;
+                        Toast.makeText(MainActivity.this, "No file picker found", Toast.LENGTH_SHORT).show();
+                        return false;
+                    }
+                }
+            }
+        });
+
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+            if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                openExternalUri(Uri.parse(url));
+            }
+        });
+
+        applySystemBars("#ffffff", false);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    this::handleBackAction
+            );
+        }
+
+        if (savedInstanceState != null) {
+            webView.restoreState(savedInstanceState);
+        } else {
+            webView.loadUrl(START_URL);
+        }
+    }
+
+    private WebResourceResponse serveBundledAsset(String rawPath) {
+        String path = (rawPath == null || rawPath.isEmpty() || "/".equals(rawPath)) ? "tuition-for-all.html" : rawPath;
+        if (path.startsWith("/")) path = path.substring(1);
+        if (path.contains("..") || path.startsWith("assets/")) {
+            return notFound();
+        }
+        try {
+            AssetManager am = getAssets();
+            InputStream is = am.open("www/" + path);
+            String mime = guessMime(path);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            return new WebResourceResponse(mime, "UTF-8", 200, "OK", headers, is);
+        } catch (IOException e) {
+            return notFound();
+        }
+    }
+
+    private WebResourceResponse notFound() {
+        return new WebResourceResponse(
+                "text/plain", "UTF-8", 404, "Not Found",
+                Collections.emptyMap(),
+                new ByteArrayInputStream("Not found".getBytes())
+        );
+    }
+
+    private String guessMime(String path) {
+        String p = path.toLowerCase(Locale.ROOT);
+        if (p.endsWith(".html") || p.endsWith(".htm")) return "text/html";
+        if (p.endsWith(".js")) return "application/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".json")) return "application/json";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".jpg") || p.endsWith(".jpeg")) return "image/jpeg";
+        if (p.endsWith(".webp")) return "image/webp";
+        int dot = p.lastIndexOf('.');
+        if (dot >= 0 && dot < p.length() - 1) {
+            String ext = p.substring(dot + 1);
+            String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            if (mime != null) return mime;
+        }
+        return "application/octet-stream";
+    }
+
+    private void openExternalUri(Uri uri) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not open link", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applySystemBars(String hex, boolean isDark) {
+        int color;
+        try {
+            color = Color.parseColor(hex);
+        } catch (Exception e) {
+            color = isDark ? Color.parseColor("#090d16") : Color.WHITE;
+        }
+        rootLayout.setBackgroundColor(color);
+        Window win = getWindow();
+        if (win == null) return;
+        win.setStatusBarColor(color);
+        win.setNavigationBarColor(color);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController ctrl = win.getInsetsController();
+            if (ctrl != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                ctrl.setSystemBarsAppearance(isDark ? 0 : mask, mask);
+            }
+        } else {
+            int flags = win.getDecorView().getSystemUiVisibility();
+            if (isDark) {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            } else {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            }
+            win.getDecorView().setSystemUiVisibility(flags);
+        }
+    }
+
+    private void handleBackAction() {
+        webView.evaluateJavascript(
+                "(function(){try{return Boolean(window.__tdHandleBack&&window.__tdHandleBack());}catch(e){return false;}})();",
+                value -> {
+                    if ("true".equals(value)) return;
+                    if (webView.canGoBack()) webView.goBack();
+                    else finish();
+                }
+        );
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        handleBackAction();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        webView.saveState(outState);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FILE_CHOOSER_REQ && filePathCallback != null) {
+            Uri[] results = null;
+            if (resultCode == RESULT_OK && data != null) {
+                if (data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+                    int n = data.getClipData().getItemCount();
+                    results = new Uri[n];
+                    for (int i = 0; i < n; i++) results[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    results = new Uri[]{data.getData()};
+                }
+            }
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+        }
+    }
+
+    private static String safeName(String raw) {
+        String s = (raw == null || raw.trim().isEmpty()) ? "tuitiondesk_file" : raw.trim();
+        return s.replaceAll("[^a-zA-Z0-9._-]", "_");
+    }
+
+    private class TuitionNativeBridge {
+        @JavascriptInterface
+        public void setThemeColor(String hex, boolean isDark) {
+            runOnUiThread(() -> applySystemBars(hex, isDark));
+        }
+
+        @JavascriptInterface
+        public void saveFile(String filename, String mimeType, String base64Data) {
+            final String name = safeName(filename);
+            final String mime = (mimeType == null || mimeType.isEmpty()) ? "application/octet-stream" : mimeType;
+            try {
+                byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                    cv.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/TuitionDesk");
+                    ContentResolver cr = getContentResolver();
+                    Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (uri == null) throw new IOException("Insert failed");
+                    try (OutputStream os = cr.openOutputStream(uri)) {
+                        if (os == null) throw new IOException("Open failed");
+                        os.write(bytes);
+                    }
+                } else {
+                    File dlDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "TuitionDesk");
+                    if (!dlDir.exists()) dlDir.mkdirs();
+                    File out = new File(dlDir, name);
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        fos.write(bytes);
+                    }
+                }
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Saved to Downloads/TuitionDesk/" + name, Toast.LENGTH_LONG).show());
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }
+
+        @JavascriptInterface
+        public void shareFile(String filename, String mimeType, String base64Data, String text) {
+            final String name = safeName(filename);
+            final String mime = (mimeType == null || mimeType.isEmpty()) ? "image/png" : mimeType;
+            try {
+                byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+                File sharedDir = new File(getCacheDir(), "shared");
+                if (!sharedDir.exists()) sharedDir.mkdirs();
+                File out = new File(sharedDir, name);
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    fos.write(bytes);
+                }
+                Uri contentUri = Uri.parse("content://" + SharedFileProvider.AUTHORITY + "/" + Uri.encode(name));
+                runOnUiThread(() -> {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType(mime);
+                    send.putExtra(Intent.EXTRA_STREAM, contentUri);
+                    if (text != null && !text.isEmpty()) {
+                        send.putExtra(Intent.EXTRA_TEXT, text);
+                    }
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, "Share via"));
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Share failed: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+            }
+        }
+    }
+}
