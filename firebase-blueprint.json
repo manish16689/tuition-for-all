@@ -1,0 +1,186 @@
+{
+  "databaseId": "tuitiondesk-db",
+  "version": "1.1",
+  "entities": {
+    "users": {
+      "path": "/users/{userId}",
+      "description": "Private owner profile and institute settings (excludes local PIN and API keys).",
+      "fields": {
+        "uid": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "displayName": { "type": "string", "required": false, "maxLength": 120 },
+        "email": { "type": "string", "required": true, "immutable": true, "maxLength": 254 },
+        "photoURL": { "type": "string", "required": false, "format": "https-url", "maxLength": 1024 },
+        "tuitionName": { "type": "string", "required": false, "maxLength": 120 },
+        "upiId": { "type": "string", "required": false, "maxLength": 120 },
+        "currency": { "type": "string", "required": false, "maxLength": 8 },
+        "countryCode": { "type": "string", "required": false, "maxLength": 6 },
+        "waLang": { "type": "string", "required": false, "enum": ["english", "hinglish"] },
+        "defaultDueDay": { "type": "integer", "required": false, "min": 1, "max": 31 },
+        "defaultLateFee": { "type": "number", "required": false, "min": 0, "max": 100000 },
+        "customFeeTemplate": { "type": "string", "required": false, "maxLength": 2000 },
+        "customLogo": { "type": "string", "required": false, "format": "data-image-or-https", "maxLength": 250000 },
+        "theme": { "type": "string", "required": false, "enum": ["neutral-light", "neutral-dark", "teal-light", "teal-dark", "warm-light", "warm-dark", "indigo", "minimal", "editorial", "obsidian"] },
+        "geminiModel": { "type": "string", "required": false, "maxLength": 80 },
+        "createdAt": { "type": "integer", "required": true, "immutable": true },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "students": {
+      "path": "/students/{studentId}",
+      "description": "Student roster records owned by a single teacher account.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "name": { "type": "string", "required": true, "maxLength": 120 },
+        "studentClass": { "type": "string", "required": false, "maxLength": 40 },
+        "batch": { "type": "string", "required": false, "maxLength": 60 },
+        "parentName": { "type": "string", "required": false, "maxLength": 120 },
+        "phone": { "type": "string", "required": false, "maxLength": 24 },
+        "phone2": { "type": "string", "required": false, "maxLength": 24 },
+        "dob": { "type": "string", "required": false, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "school": { "type": "string", "required": false, "maxLength": 120 },
+        "board": { "type": "string", "required": false, "maxLength": 40 },
+        "joinDate": { "type": "string", "required": false, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "monthlyFee": { "type": "number", "required": true, "min": 0, "max": 1000000 },
+        "discount": { "type": "number", "required": false, "min": 0, "max": 1000000, "constraint": "discount <= monthlyFee" },
+        "dueDay": { "type": "integer", "required": false, "min": 1, "max": 31 },
+        "feeCycle": { "type": "string", "required": false, "enum": ["advance", "lastmonth"] },
+        "feeStart": { "type": "string", "required": false, "enum": ["same", "next", "after1month", "custom"] },
+        "feeStartDate": { "type": "string", "required": false, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "advanceStartDate": { "type": "string", "required": false, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "status": { "type": "string", "required": true, "enum": ["active", "left"] },
+        "nextExamDate": { "type": "string", "required": false, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "remarks": { "type": "string", "required": false, "maxLength": 1000 },
+        "notes": { "type": "string", "required": false, "maxLength": 2000 },
+        "createdAt": { "type": "integer", "required": true, "immutable": true },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "payments": {
+      "path": "/payments/{paymentId}",
+      "description": "Fee payments and receipts (cash-basis collected month is payment.date).",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "studentId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "monthKey": { "type": "string", "required": true, "format": "YYYY-MM", "maxLength": 7 },
+        "amount": { "type": "number", "required": true, "min": 0, "max": 10000000 },
+        "lateFee": { "type": "number", "required": false, "min": 0, "max": 1000000 },
+        "date": { "type": "string", "required": false, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "mode": { "type": "string", "required": false, "maxLength": 30 },
+        "note": { "type": "string", "required": false, "maxLength": 500 },
+        "recNo": { "type": "string", "required": false, "maxLength": 40 },
+        "proofMeta": { "type": "string", "required": false, "maxLength": 200 },
+        "isAdvance": { "type": "bool", "required": false },
+        "advanceStartDate": { "type": "string", "required": false, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "attendance": {
+      "path": "/attendance/{recordId}",
+      "description": "Per-date attendance map document keyed strictly by {uid}_{YYYY-MM-DD}.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "date": { "type": "string", "required": true, "immutable": true, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "records": { "type": "map", "required": true, "maxKeys": 500, "valueEnum": ["P", "L", "A", "H"] },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "homework": {
+      "path": "/homework/{recordId}",
+      "description": "Per-date homework map document keyed strictly by {uid}_{YYYY-MM-DD}.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "date": { "type": "string", "required": true, "immutable": true, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "records": { "type": "map", "required": true, "maxKeys": 500, "valueEnum": ["D", "Pt", "N"] },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "tests": {
+      "path": "/tests/{testId}",
+      "description": "Tests, exams, and student score maps (0..maxMarks enforced client-side).",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "title": { "type": "string", "required": true, "maxLength": 160 },
+        "subject": { "type": "string", "required": false, "maxLength": 60 },
+        "date": { "type": "string", "required": false, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "studentClass": { "type": "string", "required": false, "maxLength": 40 },
+        "batch": { "type": "string", "required": false, "maxLength": 60 },
+        "maxMarks": { "type": "number", "required": true, "min": 1, "max": 10000 },
+        "scores": { "type": "map", "required": true, "maxKeys": 500 },
+        "paperMeta": { "type": "string", "required": false, "maxLength": 200 },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "expenses": {
+      "path": "/expenses/{expenseId}",
+      "description": "Tuition expenses for income and P&L tracking.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "date": { "type": "string", "required": true, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "category": { "type": "string", "required": true, "maxLength": 60 },
+        "amount": { "type": "number", "required": true, "min": 0, "max": 10000000 },
+        "note": { "type": "string", "required": false, "maxLength": 500 },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "syllabus": {
+      "path": "/syllabus/{itemId}",
+      "description": "Chapter completion and upcoming test flags.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "studentClass": { "type": "string", "required": true, "maxLength": 40 },
+        "subject": { "type": "string", "required": true, "maxLength": 60 },
+        "book": { "type": "string", "required": false, "maxLength": 120 },
+        "chapter": { "type": "string", "required": true, "maxLength": 200 },
+        "pdfUrl": { "type": "string", "required": false, "maxLength": 1024 },
+        "done": { "type": "bool", "required": true },
+        "upcomingTest": { "type": "bool", "required": false },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "teachingLogs": {
+      "path": "/teachingLogs/{logId}",
+      "description": "Daily teaching log entries.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "date": { "type": "string", "required": true, "format": "YYYY-MM-DD", "maxLength": 10 },
+        "classLabel": { "type": "string", "required": false, "maxLength": 80 },
+        "topic": { "type": "string", "required": true, "maxLength": 500 },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "sources": {
+      "path": "/sources/{sourceId}",
+      "description": "Study sources, links, and local attachment metadata.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "studentClass": { "type": "string", "required": false, "maxLength": 40 },
+        "subject": { "type": "string", "required": false, "maxLength": 60 },
+        "title": { "type": "string", "required": true, "maxLength": 200 },
+        "link": { "type": "string", "required": false, "maxLength": 1024 },
+        "fileMeta": { "type": "string", "required": false, "maxLength": 200 },
+        "createdAt": { "type": "integer", "required": true, "immutable": true }
+      }
+    },
+    "updateTemplates": {
+      "path": "/updateTemplates/{tplId}",
+      "description": "Saved custom parent WhatsApp templates.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "name": { "type": "string", "required": true, "maxLength": 80 },
+        "text": { "type": "string", "required": true, "maxLength": 2000 },
+        "updatedAt": { "type": "integer", "required": true }
+      }
+    },
+    "updateLogs": {
+      "path": "/updateLogs/{logId}",
+      "description": "Recent parent update campaign history.",
+      "fields": {
+        "ownerId": { "type": "string", "required": true, "immutable": true, "maxLength": 128 },
+        "text": { "type": "string", "required": true, "maxLength": 2000 },
+        "sent": { "type": "integer", "required": true, "min": 0, "max": 10000, "constraint": "sent <= total" },
+        "total": { "type": "integer", "required": true, "min": 0, "max": 10000 },
+        "ts": { "type": "integer", "required": true, "immutable": true }
+      }
+    }
+  }
+}

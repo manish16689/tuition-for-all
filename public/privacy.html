@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#F8F9FA">
+<meta name="description" content="Privacy Policy and Terms of Use for TuitionDesk.">
+<title>Privacy Policy &amp; Terms — TuitionDesk</title>
+<link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+<style>
+  :root {
+    --bg: #F8F9FA; --surface: #FFFFFF; --surface-2: #E9ECEF; --border: #DEE2E6;
+    --text: #212529; --muted: #495057; --cta: #212529; --cta-fg: #F8F9FA;
+    --radius: 20px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #212529; --surface: #343A40; --surface-2: #495057; --border: rgba(206,212,218,0.18);
+      --text: #F8F9FA; --muted: #CED4DA; --cta: #F8F9FA; --cta-fg: #212529;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.65;
+    padding: 20px 16px 56px;
+  }
+  .inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  header {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 9999px;
+    padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 0.96rem; color: var(--text); text-decoration: none; }
+  .brand img { width: 32px; height: 32px; border-radius: 9px; }
+  .back-btn {
+    background: var(--cta); color: var(--cta-fg); text-decoration: none; font-size: 0.82rem; font-weight: 600;
+    border-radius: 9999px; padding: 7px 14px;
+  }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px 24px;
+  }
+  h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 6px; }
+  h2 { font-size: 1.02rem; font-weight: 700; margin-bottom: 8px; }
+  p, li { font-size: 0.92rem; color: var(--text); }
+  p + p, ul { margin-top: 8px; }
+  ul { padding-left: 20px; display: flex; flex-direction: column; gap: 7px; }
+  .meta { font-size: 0.82rem; color: var(--muted); }
+  .callout {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 13px 15px; margin-top: 14px; font-size: 0.88rem;
+  }
+  code { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 1px 5px; font-size: 0.84em; }
+</style>
+</head>
+<body>
+<div class="inner">
+  <header>
+    <a class="brand" href="./">
+      <img src="./icons/icon.svg" alt="TuitionDesk icon">
+      <span>TuitionDesk</span>
+    </a>
+    <a class="back-btn" href="./">&larr; Back to App</a>
+  </header>
+
+  <section class="card">
+    <h1>Privacy Policy &amp; Terms of Use</h1>
+    <p class="meta">Last updated: December 29, 2026 &middot; Applies to TuitionDesk v4.0</p>
+    <div class="callout">
+      <strong>Short version:</strong> Your tuition records belong exclusively to your signed-in Google account. Changes work offline and automatically sync when your device reconnects. No ads, no tracking, no third-party data sales.
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>1. Account &amp; Offline-First Sync</h2>
+    <ul>
+      <li><strong>Google Sign-In:</strong> Uses your Google profile name, email, and avatar solely to identify your workspace and isolate your records from every other account.</li>
+      <li><strong>Synced Workspace Data:</strong> Students, join/fee-start dates, payments, advance fee dates, attendance, homework, tests, expenses, syllabus progress, teaching logs, source metadata, templates, and theme preferences stay strictly inside your private account scope and cache locally for offline access.</li>
+      <li><strong>Device-Only Items:</strong> Uploaded attachment files (receipt screenshots, question papers, study files) and your optional 4-digit screen lock hash stay strictly on this device.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>2. WhatsApp &amp; External Readers</h2>
+    <ul>
+      <li><strong>WhatsApp Deep Links:</strong> Tapping Remind, Alert, or Send Next opens <code>https://wa.me/...</code> with your drafted message. Nothing sends automatically without your review inside WhatsApp.</li>
+      <li><strong>Document Readers &amp; NCERT Links:</strong> Opening local PDF, Word, Excel, or PowerPoint files loads open-source client-side libraries verified with Subresource Integrity (SHA-384) hashes. Textbook links open <code>ncert.nic.in</code>.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>3. Children&rsquo;s &amp; Student Data Responsibility</h2>
+    <p>When recording details about students (including minors), parents, or fees, you act as the data controller/fiduciary. Ensure appropriate parental/guardian consent and comply with applicable privacy laws (such as India&rsquo;s Digital Personal Data Protection Act, 2023).</p>
+  </section>
+
+  <section class="card">
+    <h2>4. Disclaimer &amp; License</h2>
+    <p>TuitionDesk is provided &ldquo;as is&rdquo; under the MIT License without warranty. Always verify fee totals, receipts, tax records, and dates independently.</p>
+  </section>
+</div>
+</body>
+</html>

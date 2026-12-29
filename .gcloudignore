@@ -1,0 +1,16 @@
+.git/
+.env*
+node_modules/
+.next/cache/
+node_modules/.cache/
+.cache/
+.turbo/
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo
+android/build/
+android/dist/
+releases/
+src/
+public/

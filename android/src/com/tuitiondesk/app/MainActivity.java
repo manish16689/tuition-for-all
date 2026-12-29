@@ -53,7 +53,7 @@ import java.util.Map;
  */
 public class MainActivity extends Activity {
     private static final String APP_HOST = "appassets.tuitiondesk.app";
-    private static final String START_URL = "https://" + APP_HOST + "/tuition-for-all.html";
+    private static final String START_URL = "https://" + APP_HOST + "/index.html";
     private static final int FILE_CHOOSER_REQ = 1042;
 
     private FrameLayout rootLayout;
@@ -257,9 +257,9 @@ public class MainActivity extends Activity {
     }
 
     private WebResourceResponse serveBundledAsset(String rawPath) {
-        String path = (rawPath == null || rawPath.isEmpty() || "/".equals(rawPath)) ? "tuition-for-all.html" : rawPath;
+        String path = (rawPath == null || rawPath.isEmpty() || "/".equals(rawPath)) ? "index.html" : rawPath;
         if (path.startsWith("/")) path = path.substring(1);
-        if (path.contains("..") || path.startsWith("assets/")) {
+        if (path.contains("..")) {
             return notFound();
         }
         try {
@@ -396,6 +396,12 @@ public class MainActivity extends Activity {
     }
 
     private class TuitionNativeBridge {
+        @JavascriptInterface
+        public void openExternal(String url) {
+            if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) return;
+            runOnUiThread(() -> openExternalUri(Uri.parse(url)));
+        }
+
         @JavascriptInterface
         public void setThemeColor(String hex, boolean isDark) {
             runOnUiThread(() -> applySystemBars(hex, isDark));

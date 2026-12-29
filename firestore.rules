@@ -1,0 +1,436 @@
+rules_version = '2';
+
+// Assumed Data Model (Database: tuitiondesk-db)
+// - /users/{userId}: Private teacher profile & institute settings (excludes local PIN & API keys).
+//   Fields: uid (immutable), displayName, email (immutable), photoURL (https), tuitionName, upiId,
+//           currency, countryCode, waLang ('english'|'hinglish'), defaultDueDay (int 1..31),
+//           defaultLateFee (0..100000), customFeeTemplate, customLogo (data:image or https <= 250KB),
+//           theme ('indigo'|'minimal'|'editorial'|'obsidian'), geminiModel, createdAt (int, immutable), updatedAt (int).
+// - /students/{studentId}: Student roster records. ownerId (immutable), name (required, trimmed),
+//   studentClass, batch, parentName, phone, phone2, dob, school, board, joinDate,
+//   monthlyFee (0..1e6), discount (0..monthlyFee), dueDay (int 1..31),
+//   feeCycle ('advance'|'lastmonth'), feeStart ('same'|'next'|'after1month'),
+//   status ('active'|'left'), nextExamDate, remarks, notes, createdAt (int, immutable), updatedAt (int).
+// - /payments/{paymentId}: Fee payments & receipts. ownerId (immutable), studentId (immutable),
+//   monthKey (YYYY-MM), amount (0..1e7), lateFee (0..1e6), date, mode, note, recNo, proofMeta, updatedAt (int).
+// - /attendance/{recordId}: Per-date attendance map keyed strictly by {uid}_{YYYY-MM-DD}.
+//   ownerId (immutable), date (YYYY-MM-DD, immutable), records (map <= 500 keys, values in P/L/A/H), updatedAt (int).
+// - /homework/{recordId}: Per-date homework map keyed strictly by {uid}_{YYYY-MM-DD}.
+//   ownerId (immutable), date (YYYY-MM-DD, immutable), records (map <= 500 keys, values in D/Pt/N), updatedAt (int).
+// - /tests/{testId}: Tests & score maps. ownerId (immutable), title (trimmed), subject, date,
+//   studentClass, batch, maxMarks (1..10000), scores (map <= 500 keys; numeric 0..maxMarks enforced client-side,
+//   as Firestore Rules CEL lacks per-entry numeric quantifiers over dynamic map keys), paperMeta, updatedAt (int).
+// - /expenses/{expenseId}: Expense records. ownerId (immutable), date, category, amount (0..1e7), note, updatedAt (int).
+// - /syllabus/{itemId}: Chapter completion flags. ownerId (immutable), studentClass, subject, book, chapter,
+//   pdfUrl (http/https), done (bool), upcomingTest (bool), updatedAt (int).
+// - /teachingLogs/{logId}: Daily teaching logs. ownerId (immutable), date, classLabel, topic, updatedAt (int).
+// - /sources/{sourceId}: Study sources metadata. ownerId (immutable), studentClass, subject, title,
+//   link (http/https), fileMeta, createdAt (int, immutable).
+// - /updateTemplates/{tplId}: Saved WhatsApp message templates. ownerId (immutable), name, text, updatedAt (int).
+// - /updateLogs/{logId}: Parent update history. ownerId (immutable), text, sent (int 0..total),
+//   total (int 0..10000), ts (int, immutable).
+//
+// Access Matrix
+// - /users/{userId}: get, update, delete -> owner only (userId == auth.uid); list -> denied;
+//   create -> owner only with uid == userId == auth.uid & verified email match.
+// - /attendance/{recordId}, /homework/{recordId}: create -> owner only AND recordId == auth.uid + '_' + date;
+//   get, list, delete -> owner only; update -> owner only with ownerId & date immutable.
+// - All other 9 domain collections: get, list, update, delete -> owner only (resource.data.ownerId == auth.uid);
+//   create -> signed-in owner only (request.resource.data.ownerId == auth.uid).
+// - Every other path: denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource != null && resource.data.get('ownerId', '') == request.auth.uid;
+    }
+
+    function isCreatingOwnDoc() {
+      return isAuthenticated()
+        && 'ownerId' in request.resource.data
+        && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() <= maxLen && val.trim().size() >= 1;
+    }
+
+    function isNumRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isIntRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isMonthKey(val) {
+      return val is string && val.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isOptionalIsoDate(val) {
+      return val is string && (val == '' || val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function isValidUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen && (
+        val == '' ||
+        val.matches('^https://[^ /?#]+([/?#].*)?$') ||
+        val.matches('^http://[^ /?#]+([/?#].*)?$')
+      );
+    }
+
+    function isValidHttpsUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen && (
+        val == '' ||
+        val.matches('^https://[^ /?#]+([/?#].*)?$')
+      );
+    }
+
+    function isValidLogo(val) {
+      return val is string && val.size() <= 250000 && (
+        val == '' ||
+        val.matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$') ||
+        val.matches('^https://[^ /?#]+([/?#].*)?$')
+      );
+    }
+
+    function isValidUserEmail(val) {
+      return val is string && val.size() <= 254 && (
+        val == '' || (
+          request.auth.token.get('email_verified', false) == true &&
+          val == request.auth.token.get('email', '')
+        )
+      );
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(data, ['uid', 'email', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, [
+          'uid', 'displayName', 'email', 'photoURL', 'tuitionName', 'upiId',
+          'currency', 'countryCode', 'waLang', 'defaultDueDay', 'defaultLateFee',
+          'customFeeTemplate', 'customLogo', 'theme', 'geminiModel', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyStr(data.uid, 128)
+        && isStr(data.get('displayName', ''), 120)
+        && isStr(data.email, 254)
+        && isValidHttpsUrl(data.get('photoURL', ''), 1024)
+        && isStr(data.get('tuitionName', ''), 120)
+        && isStr(data.get('upiId', ''), 120)
+        && isStr(data.get('currency', ''), 8)
+        && isStr(data.get('countryCode', ''), 6)
+        && data.get('waLang', 'english') in ['english', 'hinglish']
+        && isIntRange(data.get('defaultDueDay', 5), 1, 31)
+        && isNumRange(data.get('defaultLateFee', 0), 0, 100000)
+        && isStr(data.get('customFeeTemplate', ''), 2000)
+        && isValidLogo(data.get('customLogo', ''))
+        && data.get('theme', 'neutral-light') in ['neutral-light', 'neutral-dark', 'teal-light', 'teal-dark', 'warm-light', 'warm-dark', 'indigo', 'minimal', 'editorial', 'obsidian']
+        && isStr(data.get('geminiModel', ''), 80)
+        && isIntRange(data.createdAt, 0, 9999999999999)
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidStudent(data) {
+      return hasRequiredFields(data, ['ownerId', 'name', 'monthlyFee', 'status', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'name', 'studentClass', 'batch', 'parentName', 'phone', 'phone2',
+          'dob', 'school', 'board', 'joinDate', 'monthlyFee', 'discount', 'dueDay',
+          'feeCycle', 'feeStart', 'feeStartDate', 'advanceStartDate', 'status',
+          'nextExamDate', 'remarks', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isNonEmptyStr(data.name, 120)
+        && isStr(data.get('studentClass', ''), 40)
+        && isStr(data.get('batch', ''), 60)
+        && isStr(data.get('parentName', ''), 120)
+        && isStr(data.get('phone', ''), 24)
+        && isStr(data.get('phone2', ''), 24)
+        && isOptionalIsoDate(data.get('dob', ''))
+        && isStr(data.get('school', ''), 120)
+        && isStr(data.get('board', ''), 40)
+        && isOptionalIsoDate(data.get('joinDate', ''))
+        && isNumRange(data.monthlyFee, 0, 1000000)
+        && isNumRange(data.get('discount', 0), 0, 1000000)
+        && data.get('discount', 0) <= data.monthlyFee
+        && isIntRange(data.get('dueDay', 5), 1, 31)
+        && data.get('feeCycle', 'advance') in ['advance', 'lastmonth']
+        && data.get('feeStart', 'same') in ['same', 'next', 'after1month', 'custom']
+        && isOptionalIsoDate(data.get('feeStartDate', ''))
+        && isOptionalIsoDate(data.get('advanceStartDate', ''))
+        && data.status in ['active', 'left']
+        && isOptionalIsoDate(data.get('nextExamDate', ''))
+        && isStr(data.get('remarks', ''), 1000)
+        && isStr(data.get('notes', ''), 2000)
+        && isIntRange(data.createdAt, 0, 9999999999999)
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidPayment(data) {
+      return hasRequiredFields(data, ['ownerId', 'studentId', 'monthKey', 'amount', 'updatedAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'studentId', 'monthKey', 'amount', 'lateFee', 'date',
+          'mode', 'note', 'recNo', 'proofMeta', 'isAdvance', 'advanceStartDate', 'updatedAt'
+        ])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isNonEmptyStr(data.studentId, 128)
+        && isMonthKey(data.monthKey)
+        && isNumRange(data.amount, 0, 10000000)
+        && isNumRange(data.get('lateFee', 0), 0, 1000000)
+        && isOptionalIsoDate(data.get('date', ''))
+        && isStr(data.get('mode', ''), 30)
+        && isStr(data.get('note', ''), 500)
+        && isStr(data.get('recNo', ''), 40)
+        && isStr(data.get('proofMeta', ''), 200)
+        && data.get('isAdvance', false) is bool
+        && isOptionalIsoDate(data.get('advanceStartDate', ''))
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidAttendance(data) {
+      return hasRequiredFields(data, ['ownerId', 'date', 'records', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'date', 'records', 'updatedAt'])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isIsoDate(data.date)
+        && data.records is map
+        && data.records.size() <= 500
+        && data.records.values().hasOnly(['P', 'L', 'A', 'H'])
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidHomework(data) {
+      return hasRequiredFields(data, ['ownerId', 'date', 'records', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'date', 'records', 'updatedAt'])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isIsoDate(data.date)
+        && data.records is map
+        && data.records.size() <= 500
+        && data.records.values().hasOnly(['D', 'Pt', 'N'])
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidTest(data) {
+      return hasRequiredFields(data, ['ownerId', 'title', 'maxMarks', 'scores', 'updatedAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'title', 'subject', 'date', 'studentClass', 'batch',
+          'maxMarks', 'scores', 'paperMeta', 'updatedAt'
+        ])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isNonEmptyStr(data.title, 160)
+        && isStr(data.get('subject', ''), 60)
+        && isOptionalIsoDate(data.get('date', ''))
+        && isStr(data.get('studentClass', ''), 40)
+        && isStr(data.get('batch', ''), 60)
+        && isNumRange(data.maxMarks, 1, 10000)
+        && data.scores is map
+        && data.scores.size() <= 500
+        && isStr(data.get('paperMeta', ''), 200)
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidExpense(data) {
+      return hasRequiredFields(data, ['ownerId', 'date', 'category', 'amount', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'date', 'category', 'amount', 'note', 'updatedAt'])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isIsoDate(data.date)
+        && isNonEmptyStr(data.category, 60)
+        && isNumRange(data.amount, 0, 10000000)
+        && isStr(data.get('note', ''), 500)
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidSyllabus(data) {
+      return hasRequiredFields(data, ['ownerId', 'studentClass', 'subject', 'chapter', 'done', 'updatedAt'])
+        && hasOnlyAllowedFields(data, [
+          'ownerId', 'studentClass', 'subject', 'book', 'chapter',
+          'pdfUrl', 'done', 'upcomingTest', 'updatedAt'
+        ])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isNonEmptyStr(data.studentClass, 40)
+        && isNonEmptyStr(data.subject, 60)
+        && isStr(data.get('book', ''), 120)
+        && isNonEmptyStr(data.chapter, 200)
+        && isValidUrl(data.get('pdfUrl', ''), 1024)
+        && data.done is bool
+        && data.get('upcomingTest', false) is bool
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidTeachingLog(data) {
+      return hasRequiredFields(data, ['ownerId', 'date', 'topic', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'date', 'classLabel', 'topic', 'updatedAt'])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isIsoDate(data.date)
+        && isStr(data.get('classLabel', ''), 80)
+        && isNonEmptyStr(data.topic, 500)
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidSource(data) {
+      return hasRequiredFields(data, ['ownerId', 'title', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'studentClass', 'subject', 'title', 'link', 'fileMeta', 'createdAt'])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isStr(data.get('studentClass', ''), 40)
+        && isStr(data.get('subject', ''), 60)
+        && isNonEmptyStr(data.title, 200)
+        && isValidUrl(data.get('link', ''), 1024)
+        && isStr(data.get('fileMeta', ''), 200)
+        && isIntRange(data.createdAt, 0, 9999999999999);
+    }
+
+    function isValidUpdateTemplate(data) {
+      return hasRequiredFields(data, ['ownerId', 'name', 'text', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'name', 'text', 'updatedAt'])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isNonEmptyStr(data.name, 80)
+        && isNonEmptyStr(data.text, 2000)
+        && isIntRange(data.updatedAt, 0, 9999999999999);
+    }
+
+    function isValidUpdateLog(data) {
+      return hasRequiredFields(data, ['ownerId', 'text', 'sent', 'total', 'ts'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'text', 'sent', 'total', 'ts'])
+        && isNonEmptyStr(data.ownerId, 128)
+        && isNonEmptyStr(data.text, 2000)
+        && isIntRange(data.sent, 0, 10000)
+        && isIntRange(data.total, 0, 10000)
+        && data.sent <= data.total
+        && isIntRange(data.ts, 0, 9999999999999);
+    }
+
+    match /users/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidUserEmail(request.resource.data.get('email', ''))
+        && isValidUser(request.resource.data);
+      allow update: if isOwner(userId)
+        && isValidUser(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'createdAt', 'email']);
+    }
+
+    match /students/{studentId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc() && isValidStudent(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidStudent(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+    }
+
+    match /payments/{paymentId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc() && isValidPayment(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidPayment(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'studentId']);
+    }
+
+    match /attendance/{recordId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc()
+        && isValidAttendance(request.resource.data)
+        && recordId == request.auth.uid + '_' + request.resource.data.date;
+      allow update: if isDocOwner()
+        && isValidAttendance(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'date']);
+    }
+
+    match /homework/{recordId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc()
+        && isValidHomework(request.resource.data)
+        && recordId == request.auth.uid + '_' + request.resource.data.date;
+      allow update: if isDocOwner()
+        && isValidHomework(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'date']);
+    }
+
+    match /tests/{testId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc() && isValidTest(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidTest(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+    }
+
+    match /expenses/{expenseId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc() && isValidExpense(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidExpense(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+    }
+
+    match /syllabus/{itemId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc() && isValidSyllabus(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidSyllabus(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+    }
+
+    match /teachingLogs/{logId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc() && isValidTeachingLog(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidTeachingLog(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+    }
+
+    match /sources/{sourceId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc() && isValidSource(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidSource(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+    }
+
+    match /updateTemplates/{tplId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc() && isValidUpdateTemplate(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidUpdateTemplate(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId']);
+    }
+
+    match /updateLogs/{logId} {
+      allow get, list, delete: if isDocOwner();
+      allow create: if isCreatingOwnDoc() && isValidUpdateLog(request.resource.data);
+      allow update: if isDocOwner()
+        && isValidUpdateLog(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'ts']);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Zero-dependency Android APK builder for TuitionDesk using Android SDK build-tools 35.0.0
+# Zero-dependency Android APK builder for TuitionDesk v4.0.0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 SDK_DIR="${ANDROID_HOME:-/opt/android-sdk}"
@@ -11,7 +11,7 @@ PLATFORM_JAR="$SDK_DIR/platforms/android-35/android.jar"
 WORK_DIR="$SCRIPT_DIR/build"
 WWW_DIR="$WORK_DIR/assets/www"
 DIST_DIR="$SCRIPT_DIR/dist"
-APK_OUT="$DIST_DIR/tuitiondesk-v2.1.0.apk"
+APK_OUT="$DIST_DIR/tuitiondesk-v4.0.0.apk"
 
 KEYSTORE="${KEYSTORE_PATH:-$HOME/.android/tuitiondesk-debug.keystore}"
 KS_PASS="${KEYSTORE_PASS:-android}"
@@ -20,9 +20,8 @@ KS_ALIAS="${KEYSTORE_ALIAS:-tuitiondesk}"
 rm -rf "$WORK_DIR"
 mkdir -p "$WWW_DIR" "$WORK_DIR/gen" "$WORK_DIR/obj" "$WORK_DIR/dex" "$WORK_DIR/compiled" "$DIST_DIR"
 
-echo "1/7 Bundling web assets..."
-cp "$ROOT_DIR/tuition-for-all.html" "$ROOT_DIR/index.html" "$ROOT_DIR/privacy.html" "$ROOT_DIR/manifest.json" "$ROOT_DIR/sw.js" "$WWW_DIR/"
-cp -r "$ROOT_DIR/icons" "$WWW_DIR/"
+echo "1/7 Bundling built web app (dist/)..."
+cp -r "$ROOT_DIR/dist/"* "$WWW_DIR/"
 
 echo "2/7 Compiling Android resources (aapt2)..."
 "$BT_DIR/aapt2" compile --dir "$SCRIPT_DIR/res" -o "$WORK_DIR/compiled/res.zip"
