@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#0f766e">
+<meta name="description" content="Privacy Policy and Terms of Use for TuitionDesk, an offline-first tuition fee and student management web app.">
+<title>Privacy Policy &amp; Terms — TuitionDesk</title>
+<link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+<style>
+  :root {
+    --bg: #f1f5f4; --surface: #ffffff; --surface-2: #f8faf9; --border: #dde6e4;
+    --text: #10211f; --text-muted: #516662; --primary: #0f766e; --primary-soft: #e6f4f1;
+    --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1312; --surface: #13201e; --surface-2: #1a2a28; --border: #283c39;
+      --text: #edf5f3; --text-muted: #9bb1ac; --primary: #14b8a6; --primary-soft: #123632;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.65;
+    padding: 0 16px 48px;
+  }
+  header {
+    background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+    color: #fff; margin: 0 -16px 24px; padding: 18px 16px;
+  }
+  .inner { max-width: 780px; margin: 0 auto; }
+  .head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; color: #fff; text-decoration: none; }
+  .brand img { width: 34px; height: 34px; border-radius: 9px; }
+  .back-btn {
+    color: #fff; text-decoration: none; font-size: 0.85rem; font-weight: 700;
+    border: 1px solid rgba(255,255,255,0.3); border-radius: 9px; padding: 7px 12px;
+    background: rgba(255,255,255,0.12);
+  }
+  .back-btn:hover { background: rgba(255,255,255,0.2); }
+  main.inner { display: flex; flex-direction: column; gap: 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 20px 22px; box-shadow: 0 2px 10px rgba(15, 45, 40, 0.05);
+  }
+  h1 { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 6px; }
+  h2 { font-size: 1.05rem; font-weight: 800; color: var(--primary); margin-bottom: 8px; }
+  p, li { font-size: 0.93rem; color: var(--text); }
+  p + p, ul { margin-top: 8px; }
+  ul { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+  .meta { font-size: 0.8rem; color: var(--text-muted); }
+  .callout {
+    background: var(--primary-soft); border: 1px solid var(--primary);
+    border-radius: 10px; padding: 12px 14px; margin-top: 12px; font-size: 0.88rem;
+  }
+  code { background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; font-size: 0.84em; }
+  a { color: var(--primary); }
+</style>
+</head>
+<body>
+<header>
+  <div class="inner head-row">
+    <a class="brand" href="./tuition-for-all.html">
+      <img src="./icons/icon.svg" alt="TuitionDesk icon">
+      <span>TuitionDesk</span>
+    </a>
+    <a class="back-btn" href="./tuition-for-all.html">&larr; Back to App</a>
+  </div>
+</header>
+
+<main class="inner">
+  <section class="card">
+    <h1>Privacy Policy &amp; Terms of Use</h1>
+    <p class="meta">Last updated: December 29, 2026 &middot; Applies to TuitionDesk v2.0.0</p>
+    <div class="callout">
+      <strong>Short version:</strong> TuitionDesk is a static, local-first web app with no central server, no user tracking, no ads, and no analytics. All student, fee, attendance, and test data stays in your own browser unless you explicitly connect your own Google Sheet or Gemini API key.
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>1. Where Your Data Lives</h2>
+    <ul>
+      <li><strong>Browser Local Storage (<code>localStorage</code>):</strong> Stores student profiles, fee records, attendance logs, homework status, tests, marks, syllabus progress, expenses, templates, and app settings.</li>
+      <li><strong>Browser IndexedDB:</strong> Stores uploaded files such as payment proof screenshots, question papers, and study source attachments locally on this device. These files are <strong>not</strong> included in JSON backups or Google Sheets sync.</li>
+      <li><strong>No developer-operated backend:</strong> The publisher of TuitionDesk does not receive, store, inspect, or sell your data.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>2. Optional Third-Party Services (Only If You Use Them)</h2>
+    <ul>
+      <li><strong>Google Sheets Auto-Sync (optional):</strong> If you deploy your own Google Apps Script Web App and paste its URL into Settings, your app sends JSON snapshots directly from your browser to <em>your</em> Google Sheet. Secrets such as your local PIN, Gemini API key, and Sync Token are excluded from the synced data payload. Always configure a secret <code>SYNC_TOKEN</code> inside your Apps Script before deploying.</li>
+      <li><strong>Gemini Payment Screenshot Scan (optional, BYOK):</strong> If you enter your own Google Gemini API key, uploading a screenshot in the Scan Payment tool sends that compressed image directly to Google&rsquo;s Generative Language API (<code>generativelanguage.googleapis.com</code>) under your own API key and Google&rsquo;s terms. Never enter an unrestricted key on shared devices.</li>
+      <li><strong>WhatsApp Deep Links:</strong> Tapping Send/Remind opens <code>https://wa.me/...</code> with your pre-filled message text. No messages are sent automatically; you review and press send inside WhatsApp.</li>
+      <li><strong>External Document Viewers &amp; NCERT Links:</strong> Opening PDF, Word, Excel, or PowerPoint files loads open-source client-side reader libraries (<code>pdf.js</code>, <code>mammoth</code>, <code>SheetJS</code>, <code>JSZip</code>) verified with Subresource Integrity hashes. Clicking NCERT textbook links opens <code>ncert.nic.in</code> in a new tab.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>3. Local PIN Lock &amp; Security</h2>
+    <p>The optional 4-digit startup PIN is stored as a salted SHA-256 hash in browser storage with retry cooldown protection. It acts as a casual screen lock to deter glancing on a shared phone or laptop—it is <strong>not</strong> full-disk or end-to-end encryption. Use device-level screen locks (fingerprint/passcode) for real protection.</p>
+    <p>Clearing browser site data, uninstalling the browser, or losing a device will permanently erase unsynced local records. Export a JSON backup regularly from Settings.</p>
+  </section>
+
+  <section class="card">
+    <h2>4. Responsibility for Student &amp; Children&rsquo;s Data</h2>
+    <p>If you use TuitionDesk to record information about students (including minors), parents, or fee payments, you act as the data controller/fiduciary for that data. Ensure you have appropriate parental/guardian consent, keep only necessary details, secure your device and backups, and comply with applicable laws (such as India&rsquo;s Digital Personal Data Protection Act, 2023, GDPR, or local regulations).</p>
+  </section>
+
+  <section class="card">
+    <h2>5. Disclaimer &amp; License</h2>
+    <p>TuitionDesk is provided &ldquo;as is&rdquo;, without warranty of any kind, under the MIT License. Verify receipts, fee totals, tax records, and backups independently. The publisher is not liable for data loss, billing errors, or third-party service changes.</p>
+  </section>
+</main>
+</body>
+</html>
