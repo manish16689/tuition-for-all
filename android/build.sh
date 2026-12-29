@@ -11,7 +11,7 @@ PLATFORM_JAR="$SDK_DIR/platforms/android-35/android.jar"
 WORK_DIR="$SCRIPT_DIR/build"
 WWW_DIR="$WORK_DIR/assets/www"
 DIST_DIR="$SCRIPT_DIR/dist"
-APK_OUT="$DIST_DIR/tuitiondesk-v2.0.0.apk"
+APK_OUT="$DIST_DIR/tuitiondesk-v2.1.0.apk"
 
 KEYSTORE="${KEYSTORE_PATH:-$HOME/.android/tuitiondesk-debug.keystore}"
 KS_PASS="${KEYSTORE_PASS:-android}"

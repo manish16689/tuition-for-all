@@ -3,9 +3,14 @@ package com.tuitiondesk.app;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.AssetManager;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -54,6 +59,9 @@ public class MainActivity extends Activity {
     private FrameLayout rootLayout;
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private boolean pageReady = false;
 
     @Override
     @SuppressWarnings("SetJavaScriptEnabled")
@@ -123,6 +131,13 @@ public class MainActivity extends Activity {
                 openExternalUri(url);
                 return true;
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pageReady = true;
+                notifyWebNetwork(isConnectedNow());
+            }
         });
 
         webView.setWebChromeClient(new WebChromeClient() {
@@ -175,6 +190,70 @@ public class MainActivity extends Activity {
         } else {
             webView.loadUrl(START_URL);
         }
+
+        registerNetworkWatcher();
+    }
+
+    private boolean isConnectedNow() {
+        if (connectivityManager == null) {
+            connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        }
+        if (connectivityManager == null) return false;
+        Network active = connectivityManager.getActiveNetwork();
+        if (active == null) return false;
+        NetworkCapabilities caps = connectivityManager.getNetworkCapabilities(active);
+        return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+
+    private void notifyWebNetwork(boolean online) {
+        if (!pageReady || webView == null) return;
+        runOnUiThread(() -> webView.evaluateJavascript(
+                "(function(){try{if(window.__tdOnNetworkChange)window.__tdOnNetworkChange(" + (online ? "true" : "false") + ");}catch(e){}})();",
+                null
+        ));
+    }
+
+    private void registerNetworkWatcher() {
+        try {
+            connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (connectivityManager == null) return;
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    notifyWebNetwork(true);
+                }
+
+                @Override
+                public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                    boolean hasNet = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                    if (hasNet) notifyWebNetwork(true);
+                }
+
+                @Override
+                public void onLost(Network network) {
+                    notifyWebNetwork(isConnectedNow());
+                }
+            };
+            NetworkRequest req = new NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build();
+            connectivityManager.registerNetworkCallback(req, networkCallback);
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pageReady) notifyWebNetwork(isConnectedNow());
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (connectivityManager != null && networkCallback != null) {
+            try { connectivityManager.unregisterNetworkCallback(networkCallback); } catch (Exception ignored) {}
+            networkCallback = null;
+        }
+        super.onDestroy();
     }
 
     private WebResourceResponse serveBundledAsset(String rawPath) {

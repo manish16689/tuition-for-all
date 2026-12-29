@@ -1,5 +1,5 @@
 /* TuitionDesk Service Worker — offline app shell caching */
-const CACHE_NAME = 'tuitiondesk-v2.1.0';
+const CACHE_NAME = 'tuitiondesk-v2.2.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -67,4 +67,14 @@ self.addEventListener('fetch', (event) => {
       return cached || fetchPromise;
     })
   );
+});
+
+self.addEventListener('sync', (event) => {
+  if (event.tag === 'td-auto-sync') {
+    event.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        clients.forEach((c) => c.postMessage({ type: 'TD_FLUSH_SYNC' }));
+      })
+    );
+  }
 });

@@ -1203,8 +1203,8 @@
       <div class="theme-grid" id="settingsThemeGrid"></div>
     </div>
     <div class="panel-card">
-      <h2>Google Sheets Auto-Sync (Optional)</h2>
-      <p class="panel-desc">Sync students, fees, attendance, and marks across devices using your own Google Sheet. Secrets (PIN, Gemini key, Sync Token) are never uploaded.</p>
+      <h2>Auto-Sync (Online &amp; Offline)</h2>
+      <p class="panel-desc">Works 100% offline. Every change saves locally first, queues automatically when offline, and syncs to your server as soon as internet reconnects. Secrets (PIN, Gemini key, Sync Token) are never uploaded.</p>
       <div class="form-grid">
         <div class="form-row-2">
           <div class="field"><label for="setSyncUrl">Apps Script Web App URL</label><input type="url" id="setSyncUrl" placeholder="https://script.google.com/macros/s/.../exec"></div>
@@ -1216,6 +1216,11 @@
           <button type="button" class="btn" id="btnSyncPull">Force Pull</button>
         </div>
         <div class="sync-status-box" id="syncStatusBox">Not connected — working 100% offline.</div>
+        <div class="storage-meter" id="syncQueueStats" style="display:none;">
+          <div class="storage-row"><span>Connection</span><strong id="syncConnLabel">Offline</strong></div>
+          <div class="storage-row"><span>Pending offline changes</span><strong class="tnum" id="syncPendingLabel">0</strong></div>
+          <div class="storage-row"><span>Last synced</span><span class="tnum note-muted" id="syncLastLabel">Never</span></div>
+        </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn btn-ghost" id="btnCopyAppsScript" style="padding:6px 10px; font-size:0.76rem;">Copy Protected Apps Script</button>
           <button type="button" class="btn btn-ghost" id="btnOpenSyncGuide" style="padding:6px 10px; font-size:0.76rem;">Setup Guide</button>
@@ -1660,7 +1665,7 @@
       <li>Tap <strong>Copy Protected Apps Script</strong> in Settings and paste it into the editor.</li>
       <li>Replace <code>CHANGE_ME_TO_A_LONG_SECRET</code> with your own random passphrase (your <strong>Sync Token</strong>).</li>
       <li>Click <strong>Deploy &rarr; New deployment &rarr; Web app</strong>. Set <em>Execute as</em>: <strong>Me</strong>, and <em>Who has access</em>: <strong>Anyone</strong> (protected by your token).</li>
-      <li>Copy the generated <code>/exec</code> URL and enter both the URL and your Sync Token in TuitionDesk Settings, then tap <strong>Sync Now (Push)</strong>.</li>
+      <li>Copy the generated <code>/exec</code> URL and enter both the URL and your Sync Token in TuitionDesk Settings, then tap <strong>Sync Now (Push)</strong>. You can also plug in any custom HTTPS server supporting <code>GET ?token=...</code> and <code>POST { token, state }</code>.</li>
     </ol>
     <p class="note-warn" style="margin-top:12px;">Your PIN, Gemini API key, and Sync Token are never stored inside the Google Sheet. Uploaded PDFs/screenshots stay locally on each device.</p>
     <div class="modal-footer">
@@ -1714,12 +1719,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
   const STORAGE_KEY = 'tuition_fee_manager_v1';
   const SYNC_PENDING_KEY = 'tuition_sync_pending_v1';
+  const SYNC_META_KEY = 'tuition_sync_meta_v1';
   const IDB_NAME = 'tuition_files_db_v1';
   const IDB_STORE = 'files';
   const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const MONTHS_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-  const APP_VERSION = '2.0.0';
+  const APP_VERSION = '2.1.0';
   const DEFAULT_BRAND_NAME = 'TuitionDesk';
   const DEFAULT_LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none"><rect width="128" height="128" rx="28" fill="#4338ca"/><path d="M28 46c0-5 4-8 8-8h17c6 0 11 4 11 10v42c0-4-5-7-11-7H36c-4 0-8 3-8 8V46Z" fill="#fff"/><path d="M100 46c0-5-4-8-8-8H75c-6 0-11 4-11 10v42c0-4 5-7 11-7h17c4 0 8 3 8 8V46Z" fill="#e0e7ff"/><line x1="64" y1="47" x2="64" y2="90" stroke="#4338ca" stroke-width="3" stroke-linecap="round"/><line x1="38" y1="54" x2="55" y2="54" stroke="#4338ca" stroke-width="4" stroke-linecap="round"/><line x1="38" y1="64" x2="52" y2="64" stroke="#a5b4fc" stroke-width="3.5" stroke-linecap="round"/><line x1="38" y1="73" x2="54" y2="73" stroke="#a5b4fc" stroke-width="3.5" stroke-linecap="round"/><path d="M73 63l6 6 12-13" stroke="#10b981" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="73" y1="75" x2="90" y2="75" stroke="#93c5fd" stroke-width="3.5" stroke-linecap="round"/><path d="M24 91h30c4 0 7 2 10 5 3-3 6-5 10-5h30" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const DEFAULT_LOGO_URI = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(DEFAULT_LOGO_SVG);
@@ -1807,6 +1813,15 @@ document.addEventListener('DOMContentLoaded', function() {
     o.sources = Array.isArray(o.sources) ? o.sources : [];
     o.updateLog = Array.isArray(o.updateLog) ? o.updateLog : [];
     o.updateTemplates = Array.isArray(o.updateTemplates) ? o.updateTemplates : [];
+    o._deleted = (o._deleted && typeof o._deleted === 'object') ? o._deleted : {};
+    o._cellTs = (o._cellTs && typeof o._cellTs === 'object') ? o._cellTs : { attendance:{}, homework:{} };
+    if (!o._cellTs.attendance || typeof o._cellTs.attendance !== 'object') o._cellTs.attendance = {};
+    if (!o._cellTs.homework || typeof o._cellTs.homework !== 'object') o._cellTs.homework = {};
+    const _cutDel = Date.now() - 30 * 86400000;
+    Object.keys(o._deleted).forEach(col => {
+      if (!o._deleted[col] || typeof o._deleted[col] !== 'object') { delete o._deleted[col]; return; }
+      Object.keys(o._deleted[col]).forEach(k => { if ((Number(o._deleted[col][k]) || 0) < _cutDel) delete o._deleted[col][k]; });
+    });
     o.lastUpdated = Number(o.lastUpdated) || 0;
     o.isDemo = Boolean(o.isDemo);
     o.settings = Object.assign({}, DEFAULT_SETTINGS, o.settings || {});
@@ -1849,21 +1864,87 @@ document.addEventListener('DOMContentLoaded', function() {
   let confirmCallback = null, toastTimer = null, selectedParentIds = new Set(), sentParentIds = new Set(), bulkSentIds = new Set();
   let updateClassFilter = 'all', attachedHwFile = null, attDate = getTodayISO(), attClassFilter = 'all', hwDate = getTodayISO(), hwClassFilter = 'all', hwPendingOnly = false;
   let activeMarksTestId = null, pendingTestPaper = null, pendingSourceFile = null, activePreviewUrl = null, activeReceiptData = null, activeReportData = null;
-  let syncDebounceTimer = null, isSyncInProgress = false, lastSyncCheckAt = 0;
+  let syncDebounceTimer = null, syncRetryTimer = null, syncHeartbeatTimer = null;
+  let isSyncInProgress = false, syncAgainAfterCurrent = false, lastSyncCheckAt = 0, nativeOnline = null;
+  const SYNC_RETRY_DELAYS = [5000, 15000, 45000, 120000, 300000];
+
+  function loadSyncMeta() {
+    try {
+      const m = JSON.parse(localStorage.getItem(SYNC_META_KEY) || '{}');
+      return {
+        localRev: Number(m.localRev) || 0,
+        syncedRev: Number(m.syncedRev) || 0,
+        lastSyncedAt: Number(m.lastSyncedAt) || 0,
+        lastServerUpdated: Number(m.lastServerUpdated) || 0,
+        lastError: String(m.lastError || ''),
+        retryAttempts: Number(m.retryAttempts) || 0
+      };
+    } catch (e) {
+      return { localRev:0, syncedRev:0, lastSyncedAt:0, lastServerUpdated:0, lastError:'', retryAttempts:0 };
+    }
+  }
+  let syncMeta = loadSyncMeta();
+  function saveSyncMeta() {
+    try { localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncMeta)); } catch (e) {}
+    try {
+      if (syncMeta.localRev > syncMeta.syncedRev) localStorage.setItem(SYNC_PENDING_KEY, '1');
+      else localStorage.removeItem(SYNC_PENDING_KEY);
+    } catch (e) {}
+  }
 
   const getLogoSrc = () => (state.settings && state.settings.customLogo) ? state.settings.customLogo : DEFAULT_LOGO_URI;
-  const isSyncPending = () => { try { return localStorage.getItem(SYNC_PENDING_KEY) === '1'; } catch (e) { return false; } };
-  const setSyncPending = f => { try { f ? localStorage.setItem(SYNC_PENDING_KEY, '1') : localStorage.removeItem(SYNC_PENDING_KEY); } catch (e) {} };
+  const isDeviceOnline = () => (nativeOnline !== null ? nativeOnline : (navigator.onLine !== false));
+  const isValidSyncUrl = u => {
+    const s = String(u || '').trim();
+    if (s.startsWith('https://')) return true;
+    return (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(s);
+  };
+  const getPendingCount = () => Math.max(0, syncMeta.localRev - syncMeta.syncedRev);
+  const isSyncPending = () => getPendingCount() > 0 || (function(){ try { return localStorage.getItem(SYNC_PENDING_KEY) === '1'; } catch (e) { return false; } })();
+  const setSyncPending = f => {
+    if (f) { if (syncMeta.localRev <= syncMeta.syncedRev) syncMeta.localRev = syncMeta.syncedRev + 1; }
+    else { syncMeta.syncedRev = syncMeta.localRev; }
+    saveSyncMeta();
+  };
+  const markDeleted = (col, id) => {
+    if (!id) return;
+    state._deleted = state._deleted || {};
+    state._deleted[col] = state._deleted[col] || {};
+    state._deleted[col][id] = Date.now();
+  };
+  const unmarkDeleted = (col, id) => {
+    if (state._deleted && state._deleted[col]) delete state._deleted[col][id];
+  };
+  const touchCell = (kind, dt, sid) => {
+    state._cellTs = state._cellTs || { attendance:{}, homework:{} };
+    state._cellTs[kind] = state._cellTs[kind] || {};
+    state._cellTs[kind][`${dt}|${sid}`] = Date.now();
+  };
+  const requestBgSync = () => {
+    try {
+      if ('serviceWorker' in navigator && 'SyncManager' in window) {
+        navigator.serviceWorker.ready.then(reg => reg.sync.register('td-auto-sync')).catch(() => {});
+      }
+    } catch (_) {}
+  };
 
   function saveState(opts) {
     const o = opts || {};
-    if (!o.skipSync) state.lastUpdated = Date.now();
+    if (!o.skipSync) {
+      state.lastUpdated = Date.now();
+      syncMeta.localRev += 1;
+      saveSyncMeta();
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      if (!o.skipSync && state.settings.syncUrl) {
-        setSyncPending(true);
-        if (state.settings.autoSync !== false) scheduleAutoPush();
-        else updateSyncUI('offline', 'Local changes queued');
+      if (!o.skipSync && isValidSyncUrl(state.settings.syncUrl)) {
+        if (isDeviceOnline() && state.settings.autoSync !== false) {
+          scheduleAutoPush();
+        } else {
+          if (!isDeviceOnline()) requestBgSync();
+          updateSyncUI(isDeviceOnline() ? 'offline' : 'offline',
+            isDeviceOnline() ? `Auto-sync paused — ${getPendingCount()} change(s) queued` : `Offline — ${getPendingCount()} change(s) queued to upload automatically`);
+        }
       }
       return true;
     } catch (e) { showToast('Storage full — export a backup'); return false; }
@@ -1871,8 +1952,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function cleanupBlob(meta) { if (meta && meta.fileId) idbDel(meta.fileId); }
   function deleteStudent(id) {
+    markDeleted('students', id);
     state.students = state.students.filter(s => s.id !== id);
-    Object.keys(state.payments).forEach(k => { if (k.startsWith(id + '|')) { cleanupBlob(state.payments[k] && state.payments[k].proof); delete state.payments[k]; } });
+    Object.keys(state.payments).forEach(k => { if (k.startsWith(id + '|')) { markDeleted('payments', k); cleanupBlob(state.payments[k] && state.payments[k].proof); delete state.payments[k]; } });
     Object.keys(state.attendance).forEach(d => { if (state.attendance[d]) delete state.attendance[d][id]; });
     Object.keys(state.homework).forEach(d => { if (state.homework[d]) delete state.homework[d][id]; });
     state.tests.forEach(t => { if (t.scores) delete t.scores[id]; });
@@ -2170,6 +2252,7 @@ document.addEventListener('DOMContentLoaded', function() {
     fab.classList.toggle('is-hidden', viewId === 'viewUpdates' || viewId === 'viewBackup');
   }
   // Native Android back button hook
+  window.__tdSyncTest = { mergeStates, getPendingCount, isDeviceOnline };
   window.__tdHandleBack = function() {
     const openModals = Array.from(document.querySelectorAll('.modal-backdrop.open')).filter(el => el.id !== 'onboardingModal' || state.settings.onboarded);
     if (openModals.length) { openModals[openModals.length - 1].classList.remove('open'); return true; }
@@ -3327,83 +3410,326 @@ document.addEventListener('DOMContentLoaded', function() {
     dl(f.name, viewerCurrent.blob, f.type); showToast('Saved — open it from your Downloads');
   });
 
-  // Google Sheets Auto-Sync (token-protected + 45k-char row splitting)
-  const APPS_SCRIPT_CODE = `// Replace with your own strong random secret and enter the same value in TuitionDesk Settings -> Secret Sync Token\nvar SYNC_TOKEN = 'CHANGE_ME_TO_A_LONG_SECRET';\n\nfunction _json(obj) {\n  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction _authOk(tok) {\n  return SYNC_TOKEN && SYNC_TOKEN !== 'CHANGE_ME_TO_A_LONG_SECRET' && String(tok || '') === SYNC_TOKEN;\n}\nfunction doGet(e) {\n  if (!_authOk(e && e.parameter && e.parameter.token)) return _json({ ok: false, error: 'Unauthorized: invalid Sync Token' });\n  var ss = SpreadsheetApp.getActiveSpreadsheet();\n  var sh = ss.getSheetByName('TuitionSync') || ss.insertSheet('TuitionSync');\n  var lastRow = sh.getLastRow(), out = '';\n  if (lastRow > 0) {\n    var vals = sh.getRange(1, 1, lastRow, 1).getValues();\n    for (var i = 0; i < vals.length; i++) if (vals[i][0]) out += String(vals[i][0]);\n  }\n  return ContentService.createTextOutput(out || '{}').setMimeType(ContentService.MimeType.JSON);\n}\nfunction doPost(e) {\n  var body;\n  try { body = JSON.parse((e && e.postData && e.postData.contents) ? String(e.postData.contents) : '{}'); } catch (err) { return _json({ ok: false, error: 'Invalid JSON payload' }); }\n  if (!_authOk(body && body.token)) return _json({ ok: false, error: 'Unauthorized: invalid Sync Token' });\n  var raw = JSON.stringify(body.state || {});\n  var ss = SpreadsheetApp.getActiveSpreadsheet();\n  var sh = ss.getSheetByName('TuitionSync') || ss.insertSheet('TuitionSync');\n  var rows = [];\n  for (var i = 0; i < raw.length; i += 45000) rows.push([raw.slice(i, i + 45000)]);\n  sh.clearContents();\n  if (rows.length > 0) sh.getRange(1, 1, rows.length, 1).setValues(rows);\n  return _json({ ok: true, size: raw.length });\n}`;
+  // Google Sheets / Custom REST Auto-Sync (token-protected + LockService + 45k-char row splitting)
+  const APPS_SCRIPT_CODE = `// Replace with your own strong random secret and enter the same value in TuitionDesk Settings -> Secret Sync Token\nvar SYNC_TOKEN = 'CHANGE_ME_TO_A_LONG_SECRET';\n\nfunction _json(obj) {\n  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction _authOk(tok) {\n  return SYNC_TOKEN && SYNC_TOKEN !== 'CHANGE_ME_TO_A_LONG_SECRET' && String(tok || '') === SYNC_TOKEN;\n}\nfunction doGet(e) {\n  if (!_authOk(e && e.parameter && e.parameter.token)) return _json({ ok: false, error: 'Unauthorized: invalid Sync Token' });\n  var ss = SpreadsheetApp.getActiveSpreadsheet();\n  var sh = ss.getSheetByName('TuitionSync') || ss.insertSheet('TuitionSync');\n  var lastRow = sh.getLastRow(), out = '';\n  if (lastRow > 0) {\n    var vals = sh.getRange(1, 1, lastRow, 1).getValues();\n    for (var i = 0; i < vals.length; i++) if (vals[i][0]) out += String(vals[i][0]);\n  }\n  return ContentService.createTextOutput(out || '{}').setMimeType(ContentService.MimeType.JSON);\n}\nfunction doPost(e) {\n  var body;\n  try { body = JSON.parse((e && e.postData && e.postData.contents) ? String(e.postData.contents) : '{}'); } catch (err) { return _json({ ok: false, error: 'Invalid JSON payload' }); }\n  if (!_authOk(body && body.token)) return _json({ ok: false, error: 'Unauthorized: invalid Sync Token' });\n  var lock = LockService.getScriptLock();\n  if (!lock.tryLock(15000)) return _json({ ok: false, error: 'Server busy, please retry' });\n  try {\n    var st = body.state || {};\n    var serverUpdated = Number(st.lastUpdated) || Date.now();\n    st.lastUpdated = serverUpdated;\n    var raw = JSON.stringify(st);\n    var ss = SpreadsheetApp.getActiveSpreadsheet();\n    var sh = ss.getSheetByName('TuitionSync') || ss.insertSheet('TuitionSync');\n    var rows = [];\n    for (var i = 0; i < raw.length; i += 45000) rows.push([raw.slice(i, i + 45000)]);\n    sh.clearContents();\n    if (rows.length > 0) sh.getRange(1, 1, rows.length, 1).setValues(rows);\n    return _json({ ok: true, size: raw.length, serverUpdated: serverUpdated });\n  } finally {\n    lock.releaseLock();\n  }\n}`;
+
+  function mergeStates(localRaw, remoteRaw) {
+    const loc = normalizeState(JSON.parse(JSON.stringify(localRaw)));
+    const rem = normalizeState(JSON.parse(JSON.stringify(remoteRaw)));
+    const locFallbackTs = Number(loc.lastUpdated) || 0;
+    const remFallbackTs = Number(rem.lastUpdated) || 0;
+    const deleted = {};
+    const cols = new Set([...Object.keys(loc._deleted || {}), ...Object.keys(rem._deleted || {})]);
+    cols.forEach(col => {
+      deleted[col] = {};
+      const lm = (loc._deleted && loc._deleted[col]) || {};
+      const rm = (rem._deleted && rem._deleted[col]) || {};
+      new Set([...Object.keys(lm), ...Object.keys(rm)]).forEach(id => {
+        deleted[col][id] = Math.max(Number(lm[id]) || 0, Number(rm[id]) || 0);
+      });
+    });
+
+    const mergeArr = col => {
+      const del = deleted[col] || {};
+      const map = new Map();
+      (rem[col] || []).forEach(it => { if (it && it.id) map.set(it.id, { item: it, ts: Number(it.updatedAt || it.createdAt || it.ts || remFallbackTs) || 0 }); });
+      (loc[col] || []).forEach(it => {
+        if (!it || !it.id) return;
+        const lts = Number(it.updatedAt || it.createdAt || it.ts || locFallbackTs) || 0;
+        const prev = map.get(it.id);
+        if (!prev || lts >= prev.ts) map.set(it.id, { item: it, ts: lts });
+      });
+      const out = [];
+      map.forEach((v, id) => { if (!del[id] || v.ts > del[id]) out.push(v.item); });
+      return out;
+    };
+
+    const mergePayments = () => {
+      const del = deleted.payments || {};
+      const keys = new Set([...Object.keys(rem.payments || {}), ...Object.keys(loc.payments || {})]);
+      const out = {};
+      keys.forEach(k => {
+        const lp = loc.payments[k], rp = rem.payments[k];
+        const lts = lp ? (Number(lp.updatedAt || locFallbackTs) || 0) : -1;
+        const rts = rp ? (Number(rp.updatedAt || remFallbackTs) || 0) : -1;
+        const win = lts >= rts ? { p: lp, ts: lts } : { p: rp, ts: rts };
+        if (win.p && (!del[k] || win.ts > del[k])) out[k] = win.p;
+      });
+      return out;
+    };
+
+    const mergeMatrix = kind => {
+      const lct = (loc._cellTs && loc._cellTs[kind]) || {};
+      const rct = (rem._cellTs && rem._cellTs[kind]) || {};
+      const delStu = deleted.students || {};
+      const dates = new Set([...Object.keys(rem[kind] || {}), ...Object.keys(loc[kind] || {})]);
+      const out = {}, tsOut = {};
+      dates.forEach(dt => {
+        const lr = loc[kind][dt] || {}, rr = rem[kind][dt] || {};
+        const stus = new Set([...Object.keys(rr), ...Object.keys(lr)]);
+        stus.forEach(sid => {
+          if (delStu[sid] && delStu[sid] >= Math.max(Number(lct[`${dt}|${sid}`]) || 0, Number(rct[`${dt}|${sid}`]) || 0)) return;
+          const hasL = Object.prototype.hasOwnProperty.call(lr, sid);
+          const hasR = Object.prototype.hasOwnProperty.call(rr, sid);
+          const lts = Number(lct[`${dt}|${sid}`]) || (hasL ? locFallbackTs : -1);
+          const rts = Number(rct[`${dt}|${sid}`]) || (hasR ? remFallbackTs : -1);
+          const val = lts >= rts ? (hasL ? lr[sid] : rr[sid]) : (hasR ? rr[sid] : lr[sid]);
+          if (val !== undefined && val !== '') {
+            out[dt] = out[dt] || {};
+            out[dt][sid] = val;
+          }
+          tsOut[`${dt}|${sid}`] = Math.max(lts > 0 ? lts : 0, rts > 0 ? rts : 0);
+        });
+      });
+      return { data: out, ts: tsOut };
+    };
+
+    const attM = mergeMatrix('attendance'), hwM = mergeMatrix('homework');
+    const keepSettings = {
+      syncUrl: loc.settings.syncUrl,
+      syncToken: loc.settings.syncToken,
+      autoSync: loc.settings.autoSync !== false,
+      pin: loc.settings.pin,
+      pinHash: loc.settings.pinHash,
+      pinSalt: loc.settings.pinSalt,
+      geminiApiKey: loc.settings.geminiApiKey,
+      geminiModel: loc.settings.geminiModel,
+      theme: loc.settings.theme,
+      darkMode: loc.settings.darkMode,
+      onboarded: true
+    };
+    const baseSettings = remFallbackTs > locFallbackTs ? Object.assign({}, loc.settings, rem.settings) : Object.assign({}, rem.settings, loc.settings);
+    const merged = normalizeState({
+      isDemo: false,
+      demoDismissed: loc.demoDismissed || rem.demoDismissed,
+      lastUpdated: Math.max(locFallbackTs, remFallbackTs, Date.now()),
+      settings: Object.assign({}, baseSettings, keepSettings),
+      students: mergeArr('students'),
+      payments: mergePayments(),
+      attendance: attM.data,
+      homework: hwM.data,
+      tests: mergeArr('tests'),
+      expenses: mergeArr('expenses'),
+      syllabus: mergeArr('syllabus'),
+      teachingLog: mergeArr('teachingLog'),
+      sources: mergeArr('sources'),
+      updateLog: mergeArr('updateLog').sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0)).slice(0, 30),
+      updateTemplates: mergeArr('updateTemplates'),
+      _deleted: deleted,
+      _cellTs: { attendance: attM.ts, homework: hwM.ts }
+    });
+    return merged;
+  }
+
+  function clearRetryTimer() { if (syncRetryTimer) { clearTimeout(syncRetryTimer); syncRetryTimer = null; } }
+  function scheduleRetry(reason) {
+    if (!isValidSyncUrl(state.settings.syncUrl) || state.settings.autoSync === false) return;
+    if (!isDeviceOnline()) { updateSyncUI('offline', `Offline — ${getPendingCount()} change(s) queued`); return; }
+    clearRetryTimer();
+    const idx = Math.min(syncMeta.retryAttempts, SYNC_RETRY_DELAYS.length - 1);
+    const delay = SYNC_RETRY_DELAYS[idx];
+    syncMeta.retryAttempts = Math.min(syncMeta.retryAttempts + 1, SYNC_RETRY_DELAYS.length);
+    saveSyncMeta();
+    const secs = Math.round(delay / 1000);
+    updateSyncUI('error', `${reason || 'Sync failed'} — retrying in ${secs >= 60 ? Math.round(secs/60)+'m' : secs+'s'}`);
+    syncRetryTimer = setTimeout(() => { syncRetryTimer = null; if (isDeviceOnline()) smartAutoSync({ silent: true }); }, delay);
+  }
 
   function updateSyncUI(st, detail) {
-    const hasUrl = Boolean(state.settings.syncUrl && state.settings.syncUrl.startsWith('https://'));
-    $('topbarSyncPill').classList.toggle('visible', hasUrl);
+    const hasUrl = isValidSyncUrl(state.settings.syncUrl);
+    const pendingN = getPendingCount();
+    const online = isDeviceOnline();
+    if ($('topbarSyncPill')) $('topbarSyncPill').classList.toggle('visible', hasUrl);
+    if ($('syncQueueStats')) $('syncQueueStats').style.display = hasUrl ? 'flex' : 'none';
+    if ($('syncConnLabel')) {
+      $('syncConnLabel').textContent = online ? 'Online' : 'Offline';
+      $('syncConnLabel').style.color = online ? 'var(--paid)' : 'var(--partial)';
+    }
+    if ($('syncPendingLabel')) $('syncPendingLabel').textContent = String(pendingN);
+    if ($('syncLastLabel')) $('syncLastLabel').textContent = syncMeta.lastSyncedAt ? new Date(syncMeta.lastSyncedAt).toLocaleString([], { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) : 'Never';
     if (!hasUrl) { $('syncStatusBox').textContent = 'Not connected — working 100% offline.'; return; }
-    $('topbarSyncDot').className = 'sync-dot ' + (st==='syncing'?'is-syncing':st==='offline'?'is-offline':st==='error'?'is-error':'is-synced');
-    $('topbarSyncText').textContent = st==='syncing'?'Syncing…':st==='offline'?(isSyncPending()?'Queued':'Offline'):st==='error'?'Error':'Synced';
+    const effSt = (!online && st !== 'syncing') ? 'offline' : st;
+    $('topbarSyncDot').className = 'sync-dot ' + (effSt==='syncing'?'is-syncing':effSt==='offline'?'is-offline':effSt==='error'?'is-error':'is-synced');
+    $('topbarSyncText').textContent = effSt==='syncing' ? 'Syncing…'
+      : effSt==='offline' ? (pendingN > 0 ? `Offline (${pendingN})` : 'Offline')
+      : effSt==='error' ? (pendingN > 0 ? `Retry (${pendingN})` : 'Error')
+      : (pendingN > 0 ? `Queued (${pendingN})` : 'Synced');
     if (detail) $('syncStatusBox').textContent = detail;
   }
+
   function scheduleAutoPush() {
-    if (!state.settings.syncUrl || state.settings.autoSync===false) return;
-    if (!navigator.onLine) { updateSyncUI('offline', 'Offline — queued'); return; }
-    clearTimeout(syncDebounceTimer); updateSyncUI('syncing', 'Syncing in 2.5s…');
-    syncDebounceTimer = setTimeout(() => pushToCloud({ silent:true }), 2500);
+    if (!isValidSyncUrl(state.settings.syncUrl) || state.settings.autoSync === false) return;
+    clearRetryTimer();
+    if (!isDeviceOnline()) { requestBgSync(); updateSyncUI('offline', `Offline — ${getPendingCount()} change(s) queued to upload automatically`); return; }
+    clearTimeout(syncDebounceTimer);
+    updateSyncUI('syncing', `Saving locally · syncing ${getPendingCount()} change(s)…`);
+    syncDebounceTimer = setTimeout(() => { syncDebounceTimer = null; smartAutoSync({ silent: true }); }, 1500);
   }
+
   async function pushToCloud(o) {
-    const url = (state.settings.syncUrl||'').trim(), tok = (state.settings.syncToken||'').trim();
-    if (!url.startsWith('https://')) { if (!o.silent) showToast('Enter valid https:// URL'); return; }
-    if (!tok) { updateSyncUI('error','Set Secret Sync Token first'); if (!o.silent) showToast('Enter your Sync Token in Settings'); return; }
-    if (!navigator.onLine) { setSyncPending(true); updateSyncUI('offline','Offline — queued'); return; }
-    if (isSyncInProgress) return; isSyncInProgress = true; updateSyncUI('syncing','Syncing…');
+    const opts = o || {};
+    const url = (state.settings.syncUrl || '').trim(), tok = (state.settings.syncToken || '').trim();
+    if (!isValidSyncUrl(url)) { if (!opts.silent) showToast('Enter valid https:// URL'); return; }
+    if (!tok) { updateSyncUI('error', 'Set Secret Sync Token first'); if (!opts.silent) showToast('Enter your Sync Token in Settings'); return; }
+    if (!isDeviceOnline()) { setSyncPending(true); requestBgSync(); updateSyncUI('offline', `Offline — ${getPendingCount()} change(s) queued`); return; }
+    if (isSyncInProgress) { syncAgainAfterCurrent = true; return; }
+    isSyncInProgress = true;
+    clearRetryTimer();
+    const pushingRev = syncMeta.localRev;
+    updateSyncUI('syncing', `Uploading ${getPendingCount() || 1} change(s)…`);
     try {
       const payload = { token: tok, state: sanitizeStateForExport(state, true) };
       const res = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload) });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const out = await res.json().catch(() => null);
-      if (!out || out.ok !== true) throw new Error((out && out.error) || 'Unexpected response from Apps Script');
-      setSyncPending(false); lastSyncCheckAt = Date.now();
-      updateSyncUI('synced', `Synced · ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`);
-      if (!o.silent) showToast('Synced to Google Sheet');
+      if (!out || out.ok !== true) throw new Error((out && out.error) || 'Unexpected response from server');
+      syncMeta.syncedRev = Math.max(syncMeta.syncedRev, pushingRev);
+      syncMeta.lastSyncedAt = Date.now();
+      syncMeta.lastServerUpdated = Number(out.serverUpdated) || Number(state.lastUpdated) || Date.now();
+      syncMeta.lastError = '';
+      syncMeta.retryAttempts = 0;
+      saveSyncMeta();
+      lastSyncCheckAt = Date.now();
+      const left = getPendingCount();
+      if (left > 0 || syncAgainAfterCurrent) {
+        syncAgainAfterCurrent = false;
+        updateSyncUI('syncing', `${left} newer change(s) queued — syncing…`);
+        setTimeout(() => pushToCloud({ silent: true }), 400);
+      } else {
+        updateSyncUI('synced', `All changes synced · ${new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}`);
+        if (!opts.silent) showToast('Synced to server');
+      }
     } catch (e) {
-      setSyncPending(true);
-      const msg = (e && e.message) ? e.message : 'Sync failed';
-      updateSyncUI('error', 'Sync failed: ' + msg);
-      if (!o.silent) showToast('Sync failed: ' + msg);
-    } finally { isSyncInProgress = false; }
+      const msg = (e && e.message) ? e.message : 'Network error';
+      syncMeta.lastError = msg;
+      saveSyncMeta();
+      if (/unauthorized/i.test(msg)) updateSyncUI('error', 'Sync failed: ' + msg);
+      else scheduleRetry('Sync failed: ' + msg);
+      if (!opts.silent) showToast('Sync failed: ' + msg);
+    } finally {
+      isSyncInProgress = false;
+    }
   }
+
   async function smartAutoSync(o) {
-    const url = (state.settings.syncUrl||'').trim(), tok = (state.settings.syncToken||'').trim();
-    if (!url.startsWith('https://')) return;
-    if (!tok) { updateSyncUI('error','Set Secret Sync Token'); return; }
-    if (!navigator.onLine) { updateSyncUI('offline','Offline'); return; }
-    if (!o.forcePull && isSyncPending()) { await pushToCloud(o); return; }
-    if (isSyncInProgress) return; isSyncInProgress = true; updateSyncUI('syncing','Checking…');
+    const opts = o || {};
+    const url = (state.settings.syncUrl || '').trim(), tok = (state.settings.syncToken || '').trim();
+    if (!isValidSyncUrl(url)) return;
+    if (!tok) { updateSyncUI('error', 'Set Secret Sync Token'); return; }
+    if (!isDeviceOnline()) { updateSyncUI('offline', `Offline — ${getPendingCount()} change(s) queued`); return; }
+    if (isSyncInProgress) { syncAgainAfterCurrent = true; return; }
+    isSyncInProgress = true;
+    clearRetryTimer();
+    const hadPending = isSyncPending();
+    updateSyncUI('syncing', hadPending ? `Syncing ${getPendingCount()} offline change(s)…` : 'Checking server…');
     try {
       const sep = url.includes('?') ? '&' : '?';
       const res = await fetch(url + sep + 'token=' + encodeURIComponent(tok));
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      const parsed = await res.json(); lastSyncCheckAt = Date.now();
+      const parsed = await res.json();
+      lastSyncCheckAt = Date.now();
       if (parsed && parsed.ok === false) throw new Error(parsed.error || 'Unauthorized');
-      if (!parsed || !Array.isArray(parsed.students)) { isSyncInProgress=false; if (!o.forcePull && state.students.length) await pushToCloud(o); else updateSyncUI('synced','Connected (sheet empty)'); return; }
-      const cloudHadLegacyName = Boolean(parsed.settings && (!parsed.settings.tuitionName || /^my\s+tuition\s+classes$/i.test(String(parsed.settings.tuitionName).trim())));
-      if (o.forcePull || (Number(parsed.lastUpdated)||0) > (Number(state.lastUpdated)||0)) {
-        const keep = {
-          syncUrl: state.settings.syncUrl,
-          syncToken: state.settings.syncToken,
-          autoSync: state.settings.autoSync !== false,
-          pin: state.settings.pin,
-          pinHash: state.settings.pinHash,
-          pinSalt: state.settings.pinSalt,
-          geminiApiKey: state.settings.geminiApiKey,
-          geminiModel: state.settings.geminiModel,
-          onboarded: true
-        };
+      const serverHasData = Boolean(parsed && Array.isArray(parsed.students));
+      const serverTs = serverHasData ? (Number(parsed.lastUpdated) || 0) : 0;
+
+      if (!serverHasData) {
+        isSyncInProgress = false;
+        if (!opts.forcePull && (state.students.length || hadPending)) await pushToCloud(opts);
+        else { syncMeta.lastSyncedAt = Date.now(); saveSyncMeta(); updateSyncUI('synced', 'Connected (server empty)'); }
+        return;
+      }
+
+      if (opts.forcePull) {
+        const keep = { syncUrl: state.settings.syncUrl, syncToken: state.settings.syncToken, autoSync: state.settings.autoSync !== false, pin: state.settings.pin, pinHash: state.settings.pinHash, pinSalt: state.settings.pinSalt, geminiApiKey: state.settings.geminiApiKey, geminiModel: state.settings.geminiModel, theme: state.settings.theme, darkMode: state.settings.darkMode, onboarded: true };
         state = normalizeState(parsed);
         Object.assign(state.settings, keep);
-        setSyncPending(false); saveState({ skipSync: !cloudHadLegacyName }); renderAll(); updateSyncUI('synced','Synced from Sheet'); if (!o.silent) showToast('Synced latest data');
-      } else if (cloudHadLegacyName || (Number(state.lastUpdated)||0) > (Number(parsed.lastUpdated)||0)) { isSyncInProgress=false; await pushToCloud(o); }
-      else { setSyncPending(false); updateSyncUI('synced','Up to date'); }
+        syncMeta.syncedRev = syncMeta.localRev;
+        syncMeta.lastSyncedAt = Date.now();
+        syncMeta.lastServerUpdated = serverTs;
+        syncMeta.lastError = '';
+        syncMeta.retryAttempts = 0;
+        saveSyncMeta();
+        saveState({ skipSync: true });
+        renderAll();
+        updateSyncUI('synced', `Pulled from server · ${new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}`);
+        if (!opts.silent) showToast('Pulled latest data from server');
+        return;
+      }
+
+      const cloudHadLegacyName = Boolean(parsed.settings && (!parsed.settings.tuitionName || /^my\s+tuition\s+classes$/i.test(String(parsed.settings.tuitionName).trim())));
+      const remoteAheadOfBase = syncMeta.lastServerUpdated > 0 ? (serverTs > syncMeta.lastServerUpdated) : (serverTs > (Number(state.lastUpdated) || 0));
+
+      if (hadPending && remoteAheadOfBase) {
+        // Both server and local changed offline — merge cleanly without losing either!
+        state = mergeStates(state, parsed);
+        saveState({ skipSync: true });
+        renderAll();
+        isSyncInProgress = false;
+        await pushToCloud({ silent: opts.silent });
+        if (!opts.silent) showToast('Merged offline & server changes');
+        return;
+      }
+
+      if (hadPending || cloudHadLegacyName || (Number(state.lastUpdated) || 0) > serverTs) {
+        isSyncInProgress = false;
+        await pushToCloud(opts);
+        return;
+      }
+
+      if (serverTs > (Number(state.lastUpdated) || 0)) {
+        const keep = { syncUrl: state.settings.syncUrl, syncToken: state.settings.syncToken, autoSync: state.settings.autoSync !== false, pin: state.settings.pin, pinHash: state.settings.pinHash, pinSalt: state.settings.pinSalt, geminiApiKey: state.settings.geminiApiKey, geminiModel: state.settings.geminiModel, theme: state.settings.theme, darkMode: state.settings.darkMode, onboarded: true };
+        state = normalizeState(parsed);
+        Object.assign(state.settings, keep);
+        syncMeta.syncedRev = syncMeta.localRev;
+        syncMeta.lastSyncedAt = Date.now();
+        syncMeta.lastServerUpdated = serverTs;
+        syncMeta.lastError = '';
+        syncMeta.retryAttempts = 0;
+        saveSyncMeta();
+        saveState({ skipSync: true });
+        renderAll();
+        updateSyncUI('synced', `Updated from server · ${new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}`);
+        if (!opts.silent) showToast('Synced latest data');
+      } else {
+        syncMeta.syncedRev = syncMeta.localRev;
+        syncMeta.lastSyncedAt = Date.now();
+        syncMeta.lastServerUpdated = serverTs;
+        syncMeta.lastError = '';
+        syncMeta.retryAttempts = 0;
+        saveSyncMeta();
+        updateSyncUI('synced', `Up to date · ${new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}`);
+      }
     } catch (e) {
       const msg = (e && e.message) ? e.message : 'Sync error';
-      updateSyncUI('error', 'Sync error: ' + msg);
-      if (!o.silent) showToast('Sync error: ' + msg);
-    } finally { isSyncInProgress = false; }
+      syncMeta.lastError = msg;
+      saveSyncMeta();
+      if (/unauthorized/i.test(msg)) updateSyncUI('error', 'Sync error: ' + msg);
+      else scheduleRetry('Sync error: ' + msg);
+      if (!opts.silent) showToast('Sync error: ' + msg);
+    } finally {
+      isSyncInProgress = false;
+      if (syncAgainAfterCurrent && isDeviceOnline()) {
+        syncAgainAfterCurrent = false;
+        setTimeout(() => smartAutoSync({ silent: true }), 400);
+      }
+    }
   }
+
+  // Native Android ConnectivityManager hook + browser reconnect events
+  window.__tdOnNetworkChange = function(online) {
+    nativeOnline = Boolean(online);
+    if (!isValidSyncUrl(state.settings.syncUrl)) return;
+    if (nativeOnline) {
+      if (state.settings.autoSync !== false) {
+        updateSyncUI('syncing', getPendingCount() > 0 ? `Back online — syncing ${getPendingCount()} change(s)…` : 'Back online — checking server…');
+        smartAutoSync({ silent: true });
+      }
+    } else {
+      clearTimeout(syncDebounceTimer);
+      clearRetryTimer();
+      updateSyncUI('offline', `Offline — ${getPendingCount()} change(s) queued`);
+    }
+  };
 
   // Event Bindings
   bind('btnAddStudentTop','onclick',()=>openStudentModal(null));
@@ -3486,7 +3812,7 @@ document.addEventListener('DOMContentLoaded', function() {
   bind('studentForm','onsubmit',e=>{
     e.preventDefault(); const id=$('stuId').value;
     const data={ id:id||uid('stu'), name:$('stuName').value.trim(), studentClass:$('stuClass').value.trim(), batch:$('stuBatch').value.trim(), parentName:$('stuParent').value.trim(), phone:$('stuPhone').value.trim(), phone2:$('stuPhone2').value.trim(), dob:$('stuDob').value, schoolName:$('stuSchool').value.trim(), board:$('stuBoard').value, schoolExamDate:$('stuExamDate').value, joinDate:$('stuJoinDate').value||getTodayISO(), monthlyFee:Math.max(0,Number($('stuFee').value)||0), discount:Math.max(0,Number($('stuDiscount').value)||0), dueDay:Math.min(28,Math.max(1,Number($('stuDueDay').value)||5)), feeCycle:$('stuFeeCycle').value, feeStart:$('stuFeeStart').value, status:$('stuStatus').value, remarks:$('stuRemarks').value.trim(), notes:$('stuNotes').value.trim() };
-    if (id) { const i=state.students.findIndex(x=>x.id===id); if(i>=0) state.students[i]=data; } else { state.students.push(data); state.isDemo=false; }
+    if (id) { const i=state.students.findIndex(x=>x.id===id); if(i>=0) data.updatedAt=Date.now(); unmarkDeleted('students', data.id); state.students[i]=data; } else { data.updatedAt=Date.now(); unmarkDeleted('students', data.id); state.students.push(data); state.isDemo=false; }
     saveState(); closeModal('studentModal'); renderAll(); showToast(id?'Updated':'Added');
   });
   bind('btnDeleteStudent','onclick',()=>{ const id=$('stuId').value; closeModal('studentModal'); askConfirm('Delete?','Remove student and all their records?',()=>{ deleteStudent(id); saveState(); renderAll(); showToast('Deleted'); }); });
@@ -3517,11 +3843,11 @@ document.addEventListener('DOMContentLoaded', function() {
       if (pendingPayProof) { if (pendingPayProof.blob) await idbPut(pendingPayProof.fileId, pendingPayProof.blob); proofMeta={fileId:pendingPayProof.fileId,name:pendingPayProof.name,type:pendingPayProof.type,size:pendingPayProof.size}; }
       if (prevPay && prevPay.proof && prevPay.proof.fileId && (!proofMeta || proofMeta.fileId !== prevPay.proof.fileId)) cleanupBlob(prevPay.proof);
       const recNo = (prevPay && prevPay.recNo) || `REC-${mk.replace('-','')}-${uid('').slice(-6).toUpperCase()}`;
-      state.payments[`${sid}|${mk}`]={ amount:amt, lateFee:late, date:$('payDate').value||getTodayISO(), mode:activePayMode, note:$('payNote').value.trim(), proof:proofMeta, recNo };
+      unmarkDeleted('payments', `${sid}|${mk}`); state.payments[`${sid}|${mk}`]={ amount:amt, lateFee:late, date:$('payDate').value||getTodayISO(), mode:activePayMode, note:$('payNote').value.trim(), proof:proofMeta, recNo, updatedAt:Date.now() };
     }
     pendingPayProof=null; saveState(); closeModal('paymentModal'); renderAll(); showToast('Payment saved');
   });
-  bind('btnMarkUnpaid','onclick',()=>{ const k=`${$('payStuId').value}|${$('payMonthKey').value}`; if(state.payments[k]) cleanupBlob(state.payments[k].proof); delete state.payments[k]; pendingPayProof=null; saveState(); closeModal('paymentModal'); renderAll(); });
+  bind('btnMarkUnpaid','onclick',()=>{ const k=`${$('payStuId').value}|${$('payMonthKey').value}`; if(state.payments[k]) cleanupBlob(state.payments[k].proof); markDeleted('payments', k); delete state.payments[k]; pendingPayProof=null; saveState(); closeModal('paymentModal'); renderAll(); });
 
   bind('scanDropzone','onclick',()=>$('scanPayInput').click());
   bind('scanModeToggle','onclick',e=>{ const b=e.target.closest('.mode-opt'); if(b) setScanMode(b.dataset.mode); });
@@ -3545,23 +3871,23 @@ document.addEventListener('DOMContentLoaded', function() {
     const scanMk=$('scanMonthSelect').value||selectedMonth, prevScan=state.payments[`${sid}|${scanMk}`];
     if (prevScan && prevScan.proof && prevScan.proof.fileId && (!pm || pm.fileId !== prevScan.proof.fileId)) cleanupBlob(prevScan.proof);
     const scanRec=(prevScan && prevScan.recNo) || `REC-${scanMk.replace('-','')}-${uid('').slice(-6).toUpperCase()}`;
-    state.payments[`${sid}|${scanMk}`]={ amount:Math.max(1,Number($('scanAmount').value)||0), lateFee:0, date:$('scanDate').value||getTodayISO(), mode:activeScanMode, note:$('scanNote').value.trim(), proof:pm, recNo:scanRec };
+    unmarkDeleted('payments', `${sid}|${scanMk}`); state.payments[`${sid}|${scanMk}`]={ amount:Math.max(1,Number($('scanAmount').value)||0), lateFee:0, date:$('scanDate').value||getTodayISO(), mode:activeScanMode, note:$('scanNote').value.trim(), proof:pm, recNo:scanRec, updatedAt:Date.now() };
     pendingScanProof=null; saveState(); closeModal('scanPayModal'); renderAll(); showToast('Payment & proof saved!');
   });
 
-  bind('expenseForm','onsubmit',e=>{ e.preventDefault(); state.expenses.push({id:uid('exp'),date:$('expDate').value||getTodayISO(),category:$('expCategory').value,amount:Math.max(1,Number($('expAmount').value)||0),note:$('expNote').value.trim()}); saveState(); $('expAmount').value=''; $('expNote').value=''; renderFinance(); });
-  bind('expenseListContainer','onclick',e=>{ const b=e.target.closest('[data-del-exp]'); if(b){ state.expenses=state.expenses.filter(x=>x.id!==b.dataset.delExp); saveState(); renderFinance(); } });
+  bind('expenseForm','onsubmit',e=>{ e.preventDefault(); const _eid=uid('exp'); state.expenses.push({id:_eid,date:$('expDate').value||getTodayISO(),category:$('expCategory').value,amount:Math.max(1,Number($('expAmount').value)||0),note:$('expNote').value.trim(),updatedAt:Date.now()}); saveState(); $('expAmount').value=''; $('expNote').value=''; renderFinance(); });
+  bind('expenseListContainer','onclick',e=>{ const b=e.target.closest('[data-del-exp]'); if(b){ markDeleted('expenses', b.dataset.delExp); state.expenses=state.expenses.filter(x=>x.id!==b.dataset.delExp); saveState(); renderFinance(); } });
 
   bind('attDateInput','onchange',e=>{ attDate=e.target.value||getTodayISO(); renderAttendance(); });
   bind('attClassFilter','onchange',e=>{ attClassFilter=e.target.value; renderAttendance(); });
-  bind('btnMarkAllPresent','onclick',()=>{ state.attendance[attDate]=state.attendance[attDate]||{}; state.students.filter(s=>s.status==='active'&&(attClassFilter==='all'||s.studentClass===attClassFilter)).forEach(s=>state.attendance[attDate][s.id]='P'); saveState(); renderAttendance(); });
-  bind('attListContainer','onclick',e=>{ const b=e.target.closest('[data-att-stu]'); if(b){ state.attendance[attDate]=state.attendance[attDate]||{}; state.attendance[attDate][b.dataset.attStu]=state.attendance[attDate][b.dataset.attStu]===b.dataset.attVal?'':b.dataset.attVal; saveState(); renderAttendance(); return; } const w=e.target.closest('[data-att-wa]'); if(w){ const s=state.students.find(x=>x.id===w.dataset.attWa); if(!s)return; const ph=cleanPhone(s.phone), msg=`Hello, ${s.name} was absent on ${fmtDate(attDate)}.`; if(ph) window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank','noopener'); else copyText(msg); } });
+  bind('btnMarkAllPresent','onclick',()=>{ state.attendance[attDate]=state.attendance[attDate]||{}; state.students.filter(s=>s.status==='active'&&(attClassFilter==='all'||s.studentClass===attClassFilter)).forEach(s=>{ state.attendance[attDate][s.id]='P'; touchCell('attendance', attDate, s.id); }); saveState(); renderAttendance(); });
+  bind('attListContainer','onclick',e=>{ const b=e.target.closest('[data-att-stu]'); if(b){ state.attendance[attDate]=state.attendance[attDate]||{}; state.attendance[attDate][b.dataset.attStu]=state.attendance[attDate][b.dataset.attStu]===b.dataset.attVal?'':b.dataset.attVal; touchCell('attendance', attDate, b.dataset.attStu); saveState(); renderAttendance(); return; } const w=e.target.closest('[data-att-wa]'); if(w){ const s=state.students.find(x=>x.id===w.dataset.attWa); if(!s)return; const ph=cleanPhone(s.phone), msg=`Hello, ${s.name} was absent on ${fmtDate(attDate)}.`; if(ph) window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank','noopener'); else copyText(msg); } });
 
   bind('hwDateInput','onchange',e=>{ hwDate=e.target.value||getTodayISO(); renderHomework(); });
   bind('hwClassFilter','onchange',e=>{ hwClassFilter=e.target.value; renderHomework(); });
   bind('btnHwPendingFilter','onclick',e=>{ hwPendingOnly=!hwPendingOnly; e.currentTarget.classList.toggle('active',hwPendingOnly); renderHomework(); });
-  bind('btnMarkAllHwDone','onclick',()=>{ state.homework[hwDate]=state.homework[hwDate]||{}; state.students.filter(s=>s.status==='active'&&(hwClassFilter==='all'||s.studentClass===hwClassFilter)).forEach(s=>state.homework[hwDate][s.id]='D'); saveState(); renderHomework(); });
-  bind('hwListContainer','onclick',e=>{ const b=e.target.closest('[data-hw-stu]'); if(b){ state.homework[hwDate]=state.homework[hwDate]||{}; state.homework[hwDate][b.dataset.hwStu]=state.homework[hwDate][b.dataset.hwStu]===b.dataset.hwVal?'':b.dataset.hwVal; saveState(); renderHomework(); return; } const w=e.target.closest('[data-hw-wa]'); if(w){ const s=state.students.find(x=>x.id===w.dataset.hwWa); if(!s)return; const ph=cleanPhone(s.phone), msg=`Hello, ${s.name}'s homework for ${fmtDate(hwDate)} was incomplete.`; if(ph) window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank','noopener'); else copyText(msg); } });
+  bind('btnMarkAllHwDone','onclick',()=>{ state.homework[hwDate]=state.homework[hwDate]||{}; state.students.filter(s=>s.status==='active'&&(hwClassFilter==='all'||s.studentClass===hwClassFilter)).forEach(s=>{ state.homework[hwDate][s.id]='D'; touchCell('homework', hwDate, s.id); }); saveState(); renderHomework(); });
+  bind('hwListContainer','onclick',e=>{ const b=e.target.closest('[data-hw-stu]'); if(b){ state.homework[hwDate]=state.homework[hwDate]||{}; state.homework[hwDate][b.dataset.hwStu]=state.homework[hwDate][b.dataset.hwStu]===b.dataset.hwVal?'':b.dataset.hwVal; touchCell('homework', hwDate, b.dataset.hwStu); saveState(); renderHomework(); return; } const w=e.target.closest('[data-hw-wa]'); if(w){ const s=state.students.find(x=>x.id===w.dataset.hwWa); if(!s)return; const ph=cleanPhone(s.phone), msg=`Hello, ${s.name}'s homework for ${fmtDate(hwDate)} was incomplete.`; if(ph) window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank','noopener'); else copyText(msg); } });
 
   function openMarksModal(id) {
     const t=state.tests.find(x=>x.id===id); if(!t)return; activeMarksTestId=id;
@@ -3600,9 +3926,9 @@ document.addEventListener('DOMContentLoaded', function() {
   bind('btnAttachTestPaper','onclick',()=>$('testPaperInput').click());
   bind('testPaperInput','onchange',async e=>{ const f=e.target.files[0]; if(!f)return; const fid=uid('paper'); await idbPut(fid,f); if(pendingTestPaper) cleanupBlob(pendingTestPaper); pendingTestPaper={fileId:fid,name:f.name,type:f.type,size:f.size}; $('testPaperStatus').textContent=f.name; $('btnRemoveTestPaper').style.display='inline-flex'; });
   bind('btnRemoveTestPaper','onclick',()=>{ pendingTestPaper=null; $('testPaperStatus').textContent='No paper'; $('btnRemoveTestPaper').style.display='none'; $('testPaperInput').value=''; });
-  bind('testForm','onsubmit',e=>{ e.preventDefault(); const id=$('testId').value||uid('test'), ex=state.tests.find(t=>t.id===id); const d={id,title:$('testTitle').value.trim(),subject:$('testSubject').value.trim(),date:$('testDate').value,maxMarks:Number($('testMaxMarks').value)||20,studentClass:$('testClass').value,batch:$('testBatch').value,paper:pendingTestPaper,scores:ex?ex.scores:{}}; if(ex)Object.assign(ex,d); else state.tests.push(d); saveState(); closeModal('testModal'); renderTests(); openMarksModal(id); });
-  bind('btnDeleteTest','onclick',()=>{ const tid=$('testId').value, ex=state.tests.find(t=>t.id===tid); if(ex&&ex.paper) cleanupBlob(ex.paper); state.tests=state.tests.filter(t=>t.id!==tid); saveState(); closeModal('testModal'); renderTests(); });
-  bind('btnSaveAllMarks','onclick',()=>{ const t=state.tests.find(x=>x.id===activeMarksTestId); if(!t)return; t.scores=t.scores||{}; if(document.querySelector('#marksStudentsList .marks-input.over')){ showToast('Marks must be between 0 and max'); return; } document.querySelectorAll('#marksStudentsList [data-mark-stu]').forEach(i=>{ if(i.value==='')delete t.scores[i.dataset.markStu]; else t.scores[i.dataset.markStu]=Number(i.value); }); saveState(); closeModal('marksModal'); renderTests(); showToast('Marks saved'); });
+  bind('testForm','onsubmit',e=>{ e.preventDefault(); const id=$('testId').value||uid('test'), ex=state.tests.find(t=>t.id===id); const d={id,title:$('testTitle').value.trim(),subject:$('testSubject').value.trim(),date:$('testDate').value,maxMarks:Number($('testMaxMarks').value)||20,studentClass:$('testClass').value,batch:$('testBatch').value,paper:pendingTestPaper,scores:ex?ex.scores:{},updatedAt:Date.now()}; unmarkDeleted('tests',id); if(ex)Object.assign(ex,d); else state.tests.push(d); saveState(); closeModal('testModal'); renderTests(); openMarksModal(id); });
+  bind('btnDeleteTest','onclick',()=>{ const tid=$('testId').value, ex=state.tests.find(t=>t.id===tid); if(ex&&ex.paper) cleanupBlob(ex.paper); markDeleted('tests',tid); state.tests=state.tests.filter(t=>t.id!==tid); saveState(); closeModal('testModal'); renderTests(); });
+  bind('btnSaveAllMarks','onclick',()=>{ const t=state.tests.find(x=>x.id===activeMarksTestId); if(!t)return; t.scores=t.scores||{}; if(document.querySelector('#marksStudentsList .marks-input.over')){ showToast('Marks must be between 0 and max'); return; } document.querySelectorAll('#marksStudentsList [data-mark-stu]').forEach(i=>{ if(i.value==='')delete t.scores[i.dataset.markStu]; else t.scores[i.dataset.markStu]=Number(i.value); }); t.updatedAt=Date.now(); saveState(); closeModal('marksModal'); renderTests(); showToast('Marks saved'); });
   bind('marksStudentsList','onclick',e=>{ const b=e.target.closest('[data-mark-wa]'); if(!b)return; const s=state.students.find(x=>x.id===b.dataset.markWa), t=state.tests.find(x=>x.id===activeMarksTestId), inp=document.querySelector(`#marksStudentsList [data-mark-stu="${s.id}"]`); if(!inp||inp.value===''){showToast('Enter marks first');return;} const ph=cleanPhone(s.phone), msg=`Hello, ${s.name} scored ${inp.value}/${t.maxMarks} in ${t.title}.`; if(ph) window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank','noopener'); else copyText(msg); });
   bind('btnMarksViewPaper','onclick',()=>{ const t=state.tests.find(x=>x.id===activeMarksTestId); if(t&&t.paper) openFilePreview(t.paper,t.title); });
   bind('btnMarksAttachPaper','onclick',()=>$('marksPaperInput').click());
@@ -3613,22 +3939,22 @@ document.addEventListener('DOMContentLoaded', function() {
   bind('sylClassFilter','onchange',renderSyllabus); bind('sylSubjectFilter','onchange',renderSyllabus);
   bind('btnLoadNcertSubj','onclick',()=>{ const c=$('sylClassFilter').value, s=$('sylSubjectFilter').value; const n=seedNcertFor(c,s); renderSyllabus(); showToast(n ? `Added ${n} NCERT chapters` : 'All NCERT chapters already loaded'); });
   bind('btnLoadAllNcert','onclick',()=>{ let total=0; Object.keys(NCERT_SYLLABUS).forEach(c=>Object.keys(NCERT_SYLLABUS[c]).forEach(s=>{ total+=seedNcertFor(c,s,{skipSync:true}); })); if(total>0) saveState(); renderSyllabus(); showToast(total ? `Loaded ${total} NCERT chapters (Class 6–8)` : 'All Class 6–8 NCERT chapters already loaded'); });
-  bind('syllabusForm','onsubmit',e=>{ e.preventDefault(); state.syllabus.push({id:uid('syl'),studentClass:$('sylClassFilter').value,subject:$('sylSubjectFilter').value,chapter:$('sylChapterInput').value.trim(),done:false,upcomingTest:false}); saveState(); $('sylChapterInput').value=''; renderSyllabus(); });
-  bind('sylChapterList','onchange',e=>{ const c=e.target.closest('[data-syl-toggle]'); if(!c)return; const i=state.syllabus.find(x=>x.id===c.dataset.sylToggle); if(i){i.done=c.checked; saveState(); renderSyllabus();} });
-  bind('sylChapterList','onclick',e=>{ const t=e.target.closest('[data-syl-test]'), d=e.target.closest('[data-syl-del]'); if(t){const i=state.syllabus.find(x=>x.id===t.dataset.sylTest); if(i){i.upcomingTest=!i.upcomingTest; saveState(); renderSyllabus();}} else if(d){state.syllabus=state.syllabus.filter(x=>x.id!==d.dataset.sylDel); saveState(); renderSyllabus();} });
-  bind('teachingLogForm','onsubmit',e=>{ e.preventDefault(); state.teachingLog.push({id:uid('log'),date:$('logDate').value,classLabel:$('logClass').value.trim(),topic:$('logTopic').value.trim()}); saveState(); $('logTopic').value=''; renderSyllabus(); });
-  bind('teachingLogList','onclick',e=>{ const d=e.target.closest('[data-log-del]'); if(d){ state.teachingLog=state.teachingLog.filter(x=>x.id!==d.dataset.logDel); saveState(); renderSyllabus(); } });
+  bind('syllabusForm','onsubmit',e=>{ e.preventDefault(); state.syllabus.push({id:uid('syl'),studentClass:$('sylClassFilter').value,subject:$('sylSubjectFilter').value,chapter:$('sylChapterInput').value.trim(),done:false,upcomingTest:false,updatedAt:Date.now()}); saveState(); $('sylChapterInput').value=''; renderSyllabus(); });
+  bind('sylChapterList','onchange',e=>{ const c=e.target.closest('[data-syl-toggle]'); if(!c)return; const i=state.syllabus.find(x=>x.id===c.dataset.sylToggle); if(i){i.done=c.checked; i.updatedAt=Date.now(); saveState(); renderSyllabus();} });
+  bind('sylChapterList','onclick',e=>{ const t=e.target.closest('[data-syl-test]'), d=e.target.closest('[data-syl-del]'); if(t){const i=state.syllabus.find(x=>x.id===t.dataset.sylTest); if(i){i.upcomingTest=!i.upcomingTest; i.updatedAt=Date.now(); saveState(); renderSyllabus();}} else if(d){markDeleted('syllabus',d.dataset.sylDel); state.syllabus=state.syllabus.filter(x=>x.id!==d.dataset.sylDel); saveState(); renderSyllabus();} });
+  bind('teachingLogForm','onsubmit',e=>{ e.preventDefault(); state.teachingLog.push({id:uid('log'),date:$('logDate').value,classLabel:$('logClass').value.trim(),topic:$('logTopic').value.trim(),updatedAt:Date.now()}); saveState(); $('logTopic').value=''; renderSyllabus(); });
+  bind('teachingLogList','onclick',e=>{ const d=e.target.closest('[data-log-del]'); if(d){ markDeleted('teachingLog',d.dataset.logDel); state.teachingLog=state.teachingLog.filter(x=>x.id!==d.dataset.logDel); saveState(); renderSyllabus(); } });
 
   bind('btnAttachSourceFile','onclick',()=>$('srcFileInput').click());
   bind('srcFileInput','onchange',e=>{ const f=e.target.files[0]; if(!f)return; pendingSourceFile=f; $('srcFileStatus').textContent=f.name; $('btnRemoveSourceFile').style.display='inline-flex'; });
   bind('btnRemoveSourceFile','onclick',()=>{ pendingSourceFile=null; $('srcFileStatus').textContent='No file'; $('btnRemoveSourceFile').style.display='none'; });
-  bind('sourceForm','onsubmit',async e=>{ e.preventDefault(); let fm=null; if(pendingSourceFile){ const fid=uid('src'); await idbPut(fid,pendingSourceFile); fm={fileId:fid,name:pendingSourceFile.name,type:pendingSourceFile.type,size:pendingSourceFile.size}; } state.sources.push({id:uid('source'),studentClass:$('srcClass').value,subject:$('srcSubject').value,title:$('srcTitle').value.trim(),link:$('srcLink').value.trim(),file:fm,createdAt:Date.now()}); saveState(); pendingSourceFile=null; $('sourceForm').reset(); $('srcFileStatus').textContent='No file'; $('btnRemoveSourceFile').style.display='none'; renderSources(); showToast('Added'); });
+  bind('sourceForm','onsubmit',async e=>{ e.preventDefault(); let fm=null; if(pendingSourceFile){ const fid=uid('src'); await idbPut(fid,pendingSourceFile); fm={fileId:fid,name:pendingSourceFile.name,type:pendingSourceFile.type,size:pendingSourceFile.size}; } state.sources.push({id:uid('source'),studentClass:$('srcClass').value,subject:$('srcSubject').value,title:$('srcTitle').value.trim(),link:$('srcLink').value.trim(),file:fm,createdAt:Date.now(),updatedAt:Date.now()}); saveState(); pendingSourceFile=null; $('sourceForm').reset(); $('srcFileStatus').textContent='No file'; $('btnRemoveSourceFile').style.display='none'; renderSources(); showToast('Added'); });
   bind('srcFilterClass','onchange',renderSources); bind('srcFilterSubject','onchange',renderSources);
   bind('ncertSrcClassChips','onclick',e=>{ const b=e.target.closest('[data-nscls]'); if(!b)return; ncertSrcClass=b.dataset.nscls; renderNcertSources(); });
   bind('ncertSrcSubjChips','onclick',e=>{ const b=e.target.closest('[data-nssubj]'); if(!b)return; ncertSrcSubj=b.dataset.nssubj; renderNcertSources(); });
   bind('ncertSrcSearch','oninput',e=>{ ncertSrcQuery=e.target.value; renderNcertSources(); });
   bind('ncertSourcesList','onclick',e=>{ const b=e.target.closest('[data-ns-share]'); if(!b)return; const msg=`${b.dataset.nsTitle}\nNCERT Chapter PDF: ${b.dataset.nsShare}\n— ${state.settings.tuitionName||DEFAULT_BRAND_NAME}`; window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`,'_blank','noopener'); });
-  bind('sourcesListContainer','onclick',e=>{ const o=e.target.closest('[data-src-open]'), d=e.target.closest('[data-src-del]'); if(o){ const i=state.sources.find(x=>x.id===o.dataset.srcOpen); if(i&&i.file) openFilePreview(i.file,i.title); } else if(d){ const i=state.sources.find(x=>x.id===d.dataset.srcDel); if(i&&i.file&&i.file.fileId) idbDel(i.file.fileId); state.sources=state.sources.filter(x=>x.id!==d.dataset.srcDel); saveState(); renderSources(); } });
+  bind('sourcesListContainer','onclick',e=>{ const o=e.target.closest('[data-src-open]'), d=e.target.closest('[data-src-del]'); if(o){ const i=state.sources.find(x=>x.id===o.dataset.srcOpen); if(i&&i.file) openFilePreview(i.file,i.title); } else if(d){ const i=state.sources.find(x=>x.id===d.dataset.srcDel); if(i&&i.file&&i.file.fileId) idbDel(i.file.fileId); markDeleted('sources',d.dataset.srcDel); state.sources=state.sources.filter(x=>x.id!==d.dataset.srcDel); saveState(); renderSources(); } });
 
   const setUpdateText = t => { $('updateMessageText').value = t; sentParentIds.clear(); currentCampaignId = null; renderUpdates(); };
   bind('updateTemplateChips','onclick',e=>{ const b=e.target.closest('[data-tpl]'); if(!b)return; updateActiveTpl = b.dataset.tpl; if (b.dataset.tpl==='test' && $('updateEventDate') && !$('updateEventDate').dataset.userPicked) { updateEventDate = getDefaultUpcomingTestDate(); $('updateEventDate').value = updateEventDate; } setUpdateText(getUpdateTpl(b.dataset.tpl)); });
@@ -3727,11 +4053,16 @@ document.addEventListener('DOMContentLoaded', function() {
   bind('chkAutoSync','onchange',e=>{ state.settings.autoSync=e.target.checked; saveState({skipSync:true}); if(state.settings.autoSync&&state.settings.syncUrl) smartAutoSync({silent:true}); });
   bind('setSyncUrl','onchange',e=>{ state.settings.syncUrl=e.target.value.trim(); saveState({skipSync:true}); updateSyncUI('synced',state.settings.syncUrl?'Connected':'Offline'); });
   bind('topbarSyncPill','onclick',()=>smartAutoSync({silent:false}));
-  bind('btnSyncPush','onclick',()=>{ state.settings.syncUrl=$('setSyncUrl').value.trim(); saveState({skipSync:true}); pushToCloud({silent:false}); });
-  bind('btnSyncPull','onclick',()=>{ state.settings.syncUrl=$('setSyncUrl').value.trim(); saveState({skipSync:true}); smartAutoSync({forcePull:true,silent:false}); });
-  window.addEventListener('online',()=>{ if(state.settings.syncUrl&&state.settings.autoSync!==false) smartAutoSync({silent:true}); });
-  window.addEventListener('offline',()=>{ if(state.settings.syncUrl) updateSyncUI('offline','Offline'); });
-  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&state.settings.syncUrl&&state.settings.autoSync!==false&&Date.now()-lastSyncCheckAt>=30000) smartAutoSync({silent:true}); });
+  bind('btnSyncPush','onclick',()=>{ state.settings.syncUrl=$('setSyncUrl').value.trim(); if($('setSyncToken')) state.settings.syncToken=$('setSyncToken').value.trim(); saveState({skipSync:true}); smartAutoSync({silent:false}); });
+  bind('btnSyncPull','onclick',()=>{ state.settings.syncUrl=$('setSyncUrl').value.trim(); if($('setSyncToken')) state.settings.syncToken=$('setSyncToken').value.trim(); saveState({skipSync:true}); smartAutoSync({forcePull:true,silent:false}); });
+  window.addEventListener('online',()=>{ nativeOnline=true; if(isValidSyncUrl(state.settings.syncUrl)&&state.settings.autoSync!==false) smartAutoSync({silent:true}); });
+  window.addEventListener('offline',()=>{ nativeOnline=false; clearTimeout(syncDebounceTimer); clearRetryTimer(); if(isValidSyncUrl(state.settings.syncUrl)) updateSyncUI('offline',`Offline — ${getPendingCount()} change(s) queued`); });
+  window.addEventListener('focus',()=>{ if(isValidSyncUrl(state.settings.syncUrl)&&state.settings.autoSync!==false&&isDeviceOnline()&&(isSyncPending()||Date.now()-lastSyncCheckAt>=30000)) smartAutoSync({silent:true}); });
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&isValidSyncUrl(state.settings.syncUrl)&&state.settings.autoSync!==false&&isDeviceOnline()&&(isSyncPending()||Date.now()-lastSyncCheckAt>=30000)) smartAutoSync({silent:true}); });
+  if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'TD_FLUSH_SYNC' && isValidSyncUrl(state.settings.syncUrl) && state.settings.autoSync !== false) smartAutoSync({ silent: true }); });
+  }
+  syncHeartbeatTimer = setInterval(()=>{ if(document.visibilityState==='visible'&&isValidSyncUrl(state.settings.syncUrl)&&state.settings.autoSync!==false&&isDeviceOnline()&&!isSyncInProgress&&(isSyncPending()||Date.now()-lastSyncCheckAt>=60000)) smartAutoSync({silent:true}); }, 60000);
 
   const _blobToDataB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onerror = rej; r.onload = () => res(String(r.result||'').split(',')[1]||''); r.readAsDataURL(b); });
   const dl = (name, content, mime) => {
@@ -3946,8 +4277,10 @@ document.addEventListener('DOMContentLoaded', function() {
   renderAll();
   if (hasPinEnabled()) $('pinLockOverlay').classList.add('open');
   else if (isFirstRun || !state.settings.onboarded) openOnboarding();
-  if (state.settings.syncUrl && state.settings.autoSync !== false) smartAutoSync({ silent:true });
-  else updateSyncUI(isSyncPending()?'offline':'synced', state.settings.syncUrl?'Auto-Sync paused':'Not connected — working 100% offline.');
+  if (isValidSyncUrl(state.settings.syncUrl) && state.settings.autoSync !== false) {
+    if (isDeviceOnline()) smartAutoSync({ silent:true });
+    else updateSyncUI('offline', `Offline — ${getPendingCount()} change(s) queued`);
+  } else updateSyncUI(isSyncPending()?'offline':'synced', isValidSyncUrl(state.settings.syncUrl)?'Auto-Sync paused':'Not connected — working 100% offline.');
 });
 </script>
 <input type="file" id="anyFileInput" style="display:none;" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md,.json,.rtf,image/*,video/*,audio/*">

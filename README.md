@@ -75,13 +75,16 @@ TuitionDesk is a zero-build static site. Deploy the repository root directly to 
 
 ## Android APK
 
-Download the prebuilt signed APK (`tuitiondesk-v2.0.0.apk`, ~815 KB) from the [Releases](https://github.com/manish16689/tuition-for-all/releases) page, or rebuild locally with Android SDK 35:
+Download the signed APK (`tuitiondesk-v2.1.0.apk`, ~819 KB) directly from [`releases/tuitiondesk-v2.1.0.apk`](./releases/tuitiondesk-v2.1.0.apk), or rebuild locally with Android SDK 35:
 
 ```bash
 chmod +x android/build.sh
 ./android/build.sh
-# Output: android/dist/tuitiondesk-v2.0.0.apk
+# Output: android/dist/tuitiondesk-v2.1.0.apk
 ```
+
+- Works **100% offline**; edits queue locally with a live count (`Offline (N)`) and **automatically sync + merge** with the server as soon as internet reconnects (using Android's native `ConnectivityManager.NetworkCallback`, `online`/`focus`/`visibilitychange`, SW Background Sync, and exponential backoff retries).
+- Supports both the built-in protected Google Apps Script (`LockService` + `SYNC_TOKEN`) and any custom HTTPS server implementing `GET ?token=...` and `POST { token, state }`.
 
 > Note: Release builds should be signed with your own private release keystore (`KEYSTORE_PATH=... KEYSTORE_PASS=... KEYSTORE_ALIAS=... ./android/build.sh`) before Play Store distribution.
 
