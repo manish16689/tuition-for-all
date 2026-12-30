@@ -448,7 +448,7 @@ a:focus-visible {
 /* ---------- Shell: Top Pill Navigation Bar (Desktop) + Floating Pill Bottom Nav (Mobile) ---------- */
 .app-shell-outer {
   min-height: 100vh;
-  padding: 0 0 98px;
+  padding: 0 0 112px;
 }
 
 @media (min-width: 960px) {
@@ -499,7 +499,7 @@ a:focus-visible {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  object-fit: cover;
+  object-fit: contain;
   background: var(--accent-soft);
   border: 1px solid var(--border);
   display: grid;
@@ -508,6 +508,35 @@ a:focus-visible {
   font-weight: 800;
   font-size: 0.78rem;
   color: var(--text);
+}
+
+.brand-tile.has-custom {
+  width: auto;
+  min-width: 34px;
+  max-width: 60px;
+  height: 34px;
+  padding: 2px;
+  background: #ffffff;
+  object-fit: contain;
+}
+
+@media (max-width: 480px) {
+  .topbar-pill {
+    padding: max(12px, env(safe-area-inset-top, 0px)) 12px 12px;
+    gap: 8px;
+  }
+  .brand-btn { gap: 8px; }
+  .topbar-actions { gap: 5px; }
+  .topbar-actions .btn-icon { width: 34px; height: 34px; }
+  .topbar-actions .avatar { width: 32px; height: 32px; }
+}
+
+@media (min-width: 640px) {
+  .brand-tile.has-custom {
+    max-width: 120px;
+    height: 36px;
+    padding: 2px 4px;
+  }
 }
 
 .brand-meta strong {

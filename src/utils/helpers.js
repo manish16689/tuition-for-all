@@ -688,7 +688,7 @@ export async function verifyPinLock(pin) {
 }
 
 // ---------- Image Logo Compressor ----------
-export function compressImageToDataUrl(file, maxSize = 200) {
+export function compressImageToDataUrl(file, maxSize = 320) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Could not read image"));
@@ -696,15 +696,21 @@ export function compressImageToDataUrl(file, maxSize = 200) {
       const img = new Image();
       img.onerror = () => reject(new Error("Invalid image file"));
       img.onload = () => {
-        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const c = document.createElement("canvas");
-        c.width = w;
-        c.height = h;
-        const ctx = c.getContext("2d");
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(c.toDataURL("image/png", 0.9));
+        const render = (limit, mime, quality) => {
+          const scale = Math.min(1, limit / Math.max(img.width, img.height));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          return c.toDataURL(mime, quality);
+        };
+        let out = render(maxSize, "image/png", 0.92);
+        if (out.length > 220000) out = render(maxSize, "image/webp", 0.86);
+        if (out.length > 220000) out = render(200, "image/webp", 0.8);
+        resolve(out);
       };
       img.src = reader.result;
     };

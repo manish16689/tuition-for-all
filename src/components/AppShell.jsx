@@ -102,7 +102,7 @@ export default function AppShell({ route, onNavigate, onOpenSearch, children }) 
         {/* Top Pill Navigation Bar */}
         <header className="topbar-pill">
           <button type="button" className="brand-btn" onClick={() => go("home")}>
-            <img src={logoSrc} alt="" className="brand-tile" />
+            <img src={logoSrc} alt="" className={`brand-tile ${settings.customLogo ? "has-custom" : ""}`} />
             <div className="brand-meta truncate">
               <strong className="truncate">{settings.tuitionName || "TuitionDesk"}</strong>
               <span className="truncate">{!online ? "Offline mode" : "Tuition workspace"}</span>

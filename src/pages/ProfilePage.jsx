@@ -108,7 +108,7 @@ export default function ProfilePage({ initialTab = "institute", onConfirmClear }
     const f = e.target.files?.[0];
     if (!f) return;
     try {
-      const url = await compressImageToDataUrl(f, 180);
+      const url = await compressImageToDataUrl(f, 320);
       setForm((p) => ({ ...p, customLogo: url }));
       await updateSettings({ customLogo: url });
       showToast("Logo updated", "success");
@@ -232,9 +232,24 @@ export default function ProfilePage({ initialTab = "institute", onConfirmClear }
       {tab === "institute" && (
         <form className="card form-grid" onSubmit={saveProfileSettings} style={{ gap: 16 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-            <img src={form.customLogo || "./icons/icon.svg"} alt="Institute logo" style={{ width: 62, height: 62, borderRadius: 16, objectFit: "cover", border: "1px solid var(--border)", background: "var(--bg-surface-2)" }} />
+            <img
+              src={form.customLogo || "./icons/icon.svg"}
+              alt="Institute logo"
+              style={{
+                height: 68,
+                width: form.customLogo ? "auto" : 68,
+                minWidth: 68,
+                maxWidth: 180,
+                borderRadius: 16,
+                objectFit: "contain",
+                padding: form.customLogo ? 6 : 0,
+                border: "1px solid var(--border)",
+                background: form.customLogo ? "#ffffff" : "var(--bg-surface-2)",
+              }}
+            />
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ fontWeight: 700, fontSize: "0.92rem" }}>Institute Logo</div>
+              <div className="muted" style={{ fontSize: "0.75rem" }}>Square icons or wide wordmarks fit automatically without cropping.</div>
               <div style={{ display: "flex", gap: 8 }}>
                 <label className="btn btn-soft btn-xs" style={{ cursor: "pointer" }}>
                   <Upload size={13} /> Upload Logo
