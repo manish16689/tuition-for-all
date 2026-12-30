@@ -120,16 +120,16 @@ export default function AttendancePage({ initialMode = "attendance", onOpenStude
               : "";
           return (
             <div key={s.id} className="list-row">
-              <button type="button" style={{ textAlign: "left", flex: 1, minWidth: 140 }} onClick={() => onOpenStudent(s.id)}>
+              <button type="button" style={{ textAlign: "left", flex: "1 1 180px", minWidth: 0 }} onClick={() => onOpenStudent(s.id)}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span className="row-title">{s.name}</span>
+                  <span className="row-title truncate">{s.name}</span>
                   {streak >= 3 && (
                     <span className="badge badge-paid" style={{ gap: 3 }}>
-                      <Flame size={11} /> {streak}d
+                      <Flame size={12} /> {streak}d
                     </span>
                   )}
                 </div>
-                <div className="row-sub">{[s.studentClass, s.batch].filter(Boolean).join(" · ")}</div>
+                <div className="row-sub truncate">{[s.studentClass, s.batch].filter(Boolean).join(" · ")}</div>
               </button>
 
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>

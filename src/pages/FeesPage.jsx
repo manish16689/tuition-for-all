@@ -145,7 +145,7 @@ export default function FeesPage({ onOpenStudent, onRecordPayment, onViewReceipt
             <div className="progress-track"><div className="progress-fill" style={{ width: `${stats.pct}%` }} /></div>
           </section>
 
-          <div className="chip-row">
+          <div className="chip-row chip-scroll">
             {[
               ["all", `All (${stats.rows.length})`],
               ["paid", "Paid"],
@@ -171,28 +171,40 @@ export default function FeesPage({ onOpenStudent, onRecordPayment, onViewReceipt
                 month: formatMonthLabel(monthKey),
                 upi: settings.upiId || "—",
               });
-              const collectedInfo = payment?.date ? `Paid ${formatDate(payment.date)}` : `Due day ${status.dueDay}`;
+              const curYear = String(new Date().getFullYear());
+              const shortDate = (iso) => {
+                if (!iso) return "";
+                const full = formatDate(iso);
+                return full.endsWith(` ${curYear}`) ? full.slice(0, -(curYear.length + 1)) : full;
+              };
+              const collectedInfo = payment?.date ? `Paid ${shortDate(payment.date)}` : `Due day ${status.dueDay}`;
+              const startInfo = status.startDate ? `Starts ${shortDate(status.startDate)}` : "";
+              const advInfo = payment?.isAdvance && payment?.advanceStartDate ? `Adv from ${shortDate(payment.advanceStartDate)}` : "";
+              const metaLine1 = [student.studentClass, student.batch].filter(Boolean).join(" · ");
+              const metaLine2 = [collectedInfo, startInfo, advInfo].filter(Boolean).join(" · ");
+              const displayAmt = status.paid > 0 ? status.paid : status.expected;
               return (
-                <div key={student.id} className="list-row">
-                  <button type="button" className="list-row-left" style={{ textAlign: "left" }} onClick={() => onOpenStudent(student.id)}>
-                    <div className="monogram">{(student.name || "?").slice(0, 2).toUpperCase()}</div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                        <span className="row-title">{student.name}</span>
-                        <span className={`badge badge-${status.code}`}>{status.label}</span>
+                <article key={student.id} className="fee-row">
+                  <div className="fee-row-top">
+                    <button type="button" className="fee-row-info" onClick={() => onOpenStudent(student.id)}>
+                      <div className="monogram">{(student.name || "?").slice(0, 2).toUpperCase()}</div>
+                      <div className="fee-row-text">
+                        <div className="row-title truncate">{student.name}</div>
+                        {metaLine1 && <div className="row-sub truncate">{metaLine1}</div>}
+                        <div className="row-sub tnum fee-row-meta">{metaLine2}</div>
                       </div>
-                      <div className="row-sub tnum">
-                        {[student.studentClass, student.batch].filter(Boolean).join(" · ")} · {collectedInfo}
-                        {status.startDate ? ` · Starts ${formatDate(status.startDate)}` : ""}
-                        {payment?.isAdvance && payment?.advanceStartDate ? ` · Adv from ${formatDate(payment.advanceStartDate)}` : ""}
-                      </div>
-                    </div>
-                  </button>
+                    </button>
 
-                  <div style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
-                    <span className="tnum" style={{ fontWeight: 700, fontSize: "0.9rem", marginRight: 4 }}>
-                      {formatMoney(status.paid > 0 ? status.paid : status.expected, cur)}
-                    </span>
+                    <div className="fee-row-amt">
+                      <div className="fee-amt-val tnum">{formatMoney(displayAmt, cur)}</div>
+                      {status.code === "partial" && status.balance > 0 && (
+                        <div className="fee-amt-due tnum">{formatMoney(status.balance, cur)} due</div>
+                      )}
+                      <span className={`badge badge-${status.code}`}>{status.label}</span>
+                    </div>
+                  </div>
+
+                  <div className="fee-row-actions">
                     <button type="button" className="btn btn-primary btn-xs" onClick={() => onRecordPayment(student, monthKey, payment)}>
                       <Wallet size={13} /> {payment ? "Edit" : "Pay"}
                     </button>
@@ -207,7 +219,7 @@ export default function FeesPage({ onOpenStudent, onRecordPayment, onViewReceipt
                       </a>
                     )}
                   </div>
-                </div>
+                </article>
               );
             }) : (
               <div className="card empty-state"><h3>No students in this filter</h3></div>

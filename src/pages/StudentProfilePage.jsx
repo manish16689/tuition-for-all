@@ -234,11 +234,14 @@ export default function StudentProfilePage({
             <div className="list-stack" style={{ gap: 9 }}>
               {stuPayments.map((p) => (
                 <div key={p.id} className="list-row">
-                  <div>
-                    <div className="row-title">{formatMonthLabel(p.monthKey)} <span className="badge badge-paid">{p.mode || "UPI"}</span></div>
-                    <div className="row-sub tnum">{formatDate(p.date)} · {p.recNo || "Receipt"}</div>
+                  <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+                    <div className="row-title" style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                      <span>{formatMonthLabel(p.monthKey)}</span>
+                      <span className="badge badge-paid">{p.mode || "UPI"}</span>
+                    </div>
+                    <div className="row-sub tnum truncate">{formatDate(p.date)} · {p.recNo || "Receipt"}</div>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
                     <strong className="tnum" style={{ color: "var(--paid)" }}>{formatMoney(p.amount, cur)}</strong>
                     <button type="button" className="btn btn-soft btn-xs" onClick={() => onViewReceipt(student, p)}>
                       <Receipt size={14} /> Receipt
