@@ -5,11 +5,12 @@ rules_version = '2';
 //   Fields: uid (immutable), displayName, email (immutable), photoURL (https), tuitionName, upiId,
 //           currency, countryCode, waLang ('english'|'hinglish'), defaultDueDay (int 1..31),
 //           defaultLateFee (0..100000), customFeeTemplate, customLogo (data:image or https <= 250KB),
-//           theme ('indigo'|'minimal'|'editorial'|'obsidian'), geminiModel, createdAt (int, immutable), updatedAt (int).
+//           theme ('teal-dark'|'teal-light'|'warm-dark'|'warm-light'|'neutral-light'|'neutral-dark'), geminiModel, createdAt (int, immutable), updatedAt (int).
 // - /students/{studentId}: Student roster records. ownerId (immutable), name (required, trimmed),
 //   studentClass, batch, parentName, phone, phone2, dob, school, board, joinDate,
 //   monthlyFee (0..1e6), discount (0..monthlyFee), dueDay (int 1..31),
-//   feeCycle ('advance'|'lastmonth'), feeStart ('same'|'next'|'after1month'),
+//   feeCycle ('advance'|'lastmonth'), feeStart ('same'|'next'|'after1month'|'custom'),
+//   feeStartDate (optional ISO), advanceStartDate (optional ISO),
 //   status ('active'|'left'), nextExamDate, remarks, notes, createdAt (int, immutable), updatedAt (int).
 // - /payments/{paymentId}: Fee payments & receipts. ownerId (immutable), studentId (immutable),
 //   monthKey (YYYY-MM), amount (0..1e7), lateFee (0..1e6), date, mode, note, recNo, proofMeta, updatedAt (int).
@@ -152,7 +153,7 @@ service cloud.firestore {
         && isNumRange(data.get('defaultLateFee', 0), 0, 100000)
         && isStr(data.get('customFeeTemplate', ''), 2000)
         && isValidLogo(data.get('customLogo', ''))
-        && data.get('theme', 'neutral-light') in ['neutral-light', 'neutral-dark', 'teal-light', 'teal-dark', 'warm-light', 'warm-dark', 'indigo', 'minimal', 'editorial', 'obsidian']
+        && data.get('theme', 'neutral-light') in ['teal-dark', 'teal-light', 'warm-dark', 'warm-light', 'neutral-light', 'neutral-dark']
         && isStr(data.get('geminiModel', ''), 80)
         && isIntRange(data.createdAt, 0, 9999999999999)
         && isIntRange(data.updatedAt, 0, 9999999999999);

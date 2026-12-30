@@ -557,11 +557,8 @@ const GEMINI_KEY_STORAGE = "td_gemini_key_local";
 const THEME_CACHE_KEY = "td_theme_cache";
 
 export function normalizeThemeId(id) {
-  const valid = ["neutral-light", "neutral-dark", "teal-light", "teal-dark", "warm-light", "warm-dark"];
-  if (valid.includes(id)) return id;
-  if (id === "editorial") return "warm-light";
-  if (id === "obsidian") return "neutral-dark";
-  return "neutral-light";
+  const valid = ["teal-dark", "teal-light", "warm-dark", "warm-light", "neutral-light", "neutral-dark"];
+  return valid.includes(id) ? id : "neutral-light";
 }
 
 export function getCachedTheme() {

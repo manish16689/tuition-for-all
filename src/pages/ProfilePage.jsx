@@ -378,10 +378,14 @@ export default function ProfilePage({ initialTab = "institute", onConfirmClear }
                       onClick={() => updateSettings({ theme: t.id })}
                     >
                       <div className="theme-preview" style={{ background: t.bg }}>
-                        <div style={{ height: 16, borderRadius: 6, width: "68%", background: t.hero }} />
+                        <div style={{ display: "flex", gap: 4 }}>
+                          <div style={{ height: 18, borderRadius: 6, flex: 1.6, background: t.hero }} />
+                          <span style={{ height: 18, flex: 0.7, borderRadius: 6, background: t.kpi1 || t.surface, border: "1px solid rgba(128,128,128,0.18)" }} />
+                          <span style={{ height: 18, flex: 0.7, borderRadius: 6, background: t.kpi3 || t.accent, border: "1px solid rgba(128,128,128,0.18)" }} />
+                        </div>
                         <div style={{ display: "flex", gap: 5 }}>
                           <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.primary }} />
-                          <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.surface, border: "1px solid rgba(128,128,128,0.22)" }} />
+                          <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.kpi2 || t.surface, border: "1px solid rgba(128,128,128,0.22)" }} />
                           <span style={{ height: 11, flex: 1, borderRadius: 99, background: t.accent }} />
                         </div>
                       </div>

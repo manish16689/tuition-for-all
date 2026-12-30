@@ -43,7 +43,7 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --ease-ui: 180ms ease;
 
-  /* Default: Neutral Light */
+  /* Default: Neutral Light (from design-system-preview.html) */
   --bg-canvas: var(--bright-snow);
   --bg-glow: rgba(206, 212, 218, 0.55);
   --bg-glow-2: rgba(222, 226, 230, 0.45);
@@ -57,12 +57,16 @@
   --text-muted: var(--iron-grey);
   --text-subtle: var(--iron-grey);
   --accent: var(--gunmetal);
+  --accent-strong: var(--shadow-grey);
   --accent-fg: var(--bright-snow);
   --accent-soft: var(--platinum);
   --cta-bg: var(--shadow-grey);
   --cta-fg: var(--bright-snow);
+  --warn: var(--iron-grey);
   --danger: var(--gunmetal);
   --danger-soft: var(--platinum);
+  --badge-bg: var(--platinum);
+  --badge-fg: var(--shadow-grey);
   --paid: #2f3e46;
   --paid-soft: #e9ecef;
   --paid-ink: #212529;
@@ -84,8 +88,8 @@
   --shadow-shell: 0 20px 50px rgba(33, 37, 41, 0.10);
   --shadow-lg: 0 20px 44px rgba(33, 37, 41, 0.16);
   --kpi-tint-1: #ffffff;
-  --kpi-tint-2: #f8f9fa;
-  --kpi-tint-3: #f1f3f5;
+  --kpi-tint-2: #e9ecef;
+  --kpi-tint-3: #dee2e6;
   --hero-grad: linear-gradient(135deg, #212529 0%, #343a40 100%);
   --hero-ink: #f8f9fa;
   --hero-muted: rgba(248, 249, 250, 0.78);
@@ -105,14 +109,18 @@
   --text-muted: var(--pale-slate-light);
   --text-subtle: var(--pale-slate-mid);
   --accent: var(--bright-snow);
+  --accent-strong: var(--alabaster-grey);
   --accent-fg: var(--shadow-grey);
   --accent-soft: rgba(222, 226, 230, 0.14);
   --cta-bg: var(--bright-snow);
   --cta-fg: var(--shadow-grey);
+  --warn: var(--pale-slate-light);
   --danger: var(--pale-slate-mid);
   --danger-soft: rgba(173, 181, 189, 0.18);
+  --badge-bg: rgba(222, 226, 230, 0.16);
+  --badge-fg: var(--bright-snow);
   --paid: #cad2c5;
-  --paid-soft: rgba(202, 210, 197, 0.16);
+  --paid-soft: rgba(222, 226, 230, 0.16);
   --paid-ink: #f8f9fa;
   --pending: var(--pale-slate-mid);
   --pending-soft: rgba(173, 181, 189, 0.18);
@@ -129,9 +137,9 @@
   --chart-2-fill: rgba(108, 117, 125, 0.14);
   --shadow-shell: 0 24px 60px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
-  --kpi-tint-1: rgba(52, 58, 64, 0.78);
-  --kpi-tint-2: rgba(52, 58, 64, 0.62);
-  --kpi-tint-3: rgba(73, 80, 87, 0.48);
+  --kpi-tint-1: rgba(52, 58, 64, 0.85);
+  --kpi-tint-2: rgba(73, 80, 87, 0.50);
+  --kpi-tint-3: rgba(108, 117, 125, 0.25);
   --hero-grad: linear-gradient(135deg, #343a40 0%, #2b3035 100%);
   --hero-ink: #f8f9fa;
   --hero-muted: #ced4da;
@@ -151,15 +159,19 @@
   --text-muted: var(--iron-grey);
   --text-subtle: var(--iron-grey);
   --accent: var(--deep-teal);
+  --accent-strong: var(--dark-slate-grey);
   --accent-fg: #ffffff;
   --accent-soft: #e5ece6;
   --cta-bg: var(--charcoal-blue);
   --cta-fg: var(--bright-snow);
+  --warn: var(--wine-plum);
   --danger: var(--wine-plum);
   --danger-soft: rgba(226, 109, 92, 0.18);
+  --badge-bg: #e5ece6;
+  --badge-fg: var(--dark-slate-grey);
   --paid: var(--deep-teal);
   --paid-soft: #e5ece6;
-  --paid-ink: #2f3e46;
+  --paid-ink: #354f52;
   --pending: var(--wine-plum);
   --pending-soft: rgba(226, 109, 92, 0.18);
   --pending-ink: var(--wine-plum);
@@ -171,9 +183,11 @@
   --chart-fill: rgba(82, 121, 111, 0.16);
   --chart-2: var(--vibrant-coral);
   --chart-2-fill: rgba(226, 109, 92, 0.12);
-  --kpi-tint-1: #ffffff;
-  --kpi-tint-2: #f4f7f5;
-  --kpi-tint-3: #f8f3f2;
+  --shadow-shell: 0 20px 50px rgba(47, 62, 70, 0.12);
+  --shadow-lg: 0 20px 44px rgba(47, 62, 70, 0.18);
+  --kpi-tint-1: #e6ece3;
+  --kpi-tint-2: #e9ecef;
+  --kpi-tint-3: #f5eedd;
   --hero-grad: linear-gradient(135deg, #2f3e46 0%, #354f52 60%, #52796f 100%);
   --hero-ink: #f8f9fa;
   --hero-muted: #cad2c5;
@@ -193,17 +207,21 @@
   --text-muted: var(--ash-grey);
   --text-subtle: var(--pale-slate-mid);
   --accent: var(--muted-teal);
+  --accent-strong: var(--deep-teal);
   --accent-fg: #122021;
   --accent-soft: rgba(132, 169, 140, 0.16);
   --cta-bg: var(--bright-snow);
   --cta-fg: var(--shadow-grey);
+  --warn: var(--soft-peach);
   --danger: var(--vibrant-coral);
   --danger-soft: rgba(226, 109, 92, 0.18);
+  --badge-bg: rgba(82, 121, 111, 0.30);
+  --badge-fg: var(--ash-grey);
   --paid: var(--muted-teal);
-  --paid-soft: rgba(132, 169, 140, 0.18);
+  --paid-soft: rgba(82, 121, 111, 0.30);
   --paid-ink: #cad2c5;
   --pending: var(--vibrant-coral);
-  --pending-soft: rgba(226, 109, 92, 0.22);
+  --pending-soft: rgba(226, 109, 92, 0.18);
   --pending-ink: #f8f9fa;
   --partial: var(--soft-peach);
   --partial-soft: rgba(255, 225, 168, 0.16);
@@ -215,9 +233,9 @@
   --chart-2-fill: rgba(226, 109, 92, 0.16);
   --shadow-shell: 0 24px 60px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
-  --kpi-tint-1: rgba(47, 62, 70, 0.64);
-  --kpi-tint-2: rgba(53, 79, 82, 0.50);
-  --kpi-tint-3: rgba(47, 62, 70, 0.52);
+  --kpi-tint-1: rgba(82, 121, 111, 0.26);
+  --kpi-tint-2: rgba(132, 169, 140, 0.16);
+  --kpi-tint-3: rgba(202, 210, 197, 0.10);
   --hero-grad: linear-gradient(135deg, #2f3e46 0%, #354f52 65%, #1f3335 100%);
   --hero-ink: #f8f9fa;
   --hero-muted: #cad2c5;
@@ -237,12 +255,16 @@
   --text-muted: var(--mauve-shadow);
   --text-subtle: var(--iron-grey);
   --accent: var(--wine-plum);
+  --accent-strong: var(--mauve-shadow);
   --accent-fg: #ffffff;
   --accent-soft: #fbf1df;
   --cta-bg: var(--mauve-shadow);
   --cta-fg: var(--bright-snow);
+  --warn: var(--wine-plum);
   --danger: var(--wine-plum);
   --danger-soft: rgba(226, 109, 92, 0.18);
+  --badge-bg: #fbf1df;
+  --badge-fg: var(--mauve-shadow);
   --paid: var(--deep-teal);
   --paid-soft: #e5ece6;
   --paid-ink: #2f3e46;
@@ -257,9 +279,11 @@
   --chart-fill: rgba(226, 109, 92, 0.16);
   --chart-2: var(--deep-teal);
   --chart-2-fill: rgba(82, 121, 111, 0.12);
-  --kpi-tint-1: #ffffff;
-  --kpi-tint-2: #fbf7f0;
-  --kpi-tint-3: #f9f0ef;
+  --shadow-shell: 0 20px 50px rgba(71, 45, 48, 0.10);
+  --shadow-lg: 0 20px 44px rgba(71, 45, 48, 0.16);
+  --kpi-tint-1: #fbf1df;
+  --kpi-tint-2: #eef0e2;
+  --kpi-tint-3: #f5e5e7;
   --hero-grad: linear-gradient(135deg, #472d30 0%, #723d46 100%);
   --hero-ink: #f8f9fa;
   --hero-muted: #ffe1a8;
@@ -279,17 +303,21 @@
   --text-muted: var(--soft-peach);
   --text-subtle: var(--dry-sage);
   --accent: var(--soft-peach);
+  --accent-strong: var(--vibrant-coral);
   --accent-fg: var(--shadow-grey);
   --accent-soft: rgba(255, 225, 168, 0.14);
   --cta-bg: var(--bright-snow);
   --cta-fg: var(--shadow-grey);
+  --warn: var(--soft-peach);
   --danger: var(--vibrant-coral);
   --danger-soft: rgba(226, 109, 92, 0.18);
+  --badge-bg: rgba(226, 109, 92, 0.24);
+  --badge-fg: var(--soft-peach);
   --paid: var(--dry-sage);
   --paid-soft: rgba(201, 203, 163, 0.16);
   --paid-ink: #f8f9fa;
   --pending: var(--vibrant-coral);
-  --pending-soft: rgba(226, 109, 92, 0.22);
+  --pending-soft: rgba(226, 109, 92, 0.18);
   --pending-ink: #f8f9fa;
   --partial: var(--soft-peach);
   --partial-soft: rgba(255, 225, 168, 0.16);
@@ -301,9 +329,9 @@
   --chart-2-fill: rgba(201, 203, 163, 0.14);
   --shadow-shell: 0 24px 60px rgba(0, 0, 0, 0.50);
   --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.62);
-  --kpi-tint-1: rgba(71, 45, 48, 0.64);
-  --kpi-tint-2: rgba(114, 61, 70, 0.44);
-  --kpi-tint-3: rgba(71, 45, 48, 0.50);
+  --kpi-tint-1: rgba(114, 61, 70, 0.46);
+  --kpi-tint-2: rgba(226, 109, 92, 0.20);
+  --kpi-tint-3: rgba(201, 203, 163, 0.12);
   --hero-grad: linear-gradient(135deg, #472d30 0%, #723d46 100%);
   --hero-ink: #f8f9fa;
   --hero-muted: #ffe1a8;
@@ -329,8 +357,8 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   background:
-    radial-gradient(110% 55% at 15% -10%, var(--bg-glow) 0%, transparent 65%),
-    radial-gradient(90% 45% at 88% 20%, var(--bg-glow-2) 0%, transparent 62%),
+    radial-gradient(120% 55% at 50% -10%, var(--bg-glow) 0%, rgba(0, 0, 0, 0) 68%),
+    radial-gradient(90% 45% at 85% 22%, var(--bg-glow-2) 0%, rgba(0, 0, 0, 0) 65%),
     var(--bg-canvas);
   background-attachment: fixed;
   transition: background-color var(--ease-ui), color var(--ease-ui);
@@ -1482,8 +1510,8 @@ a:focus-visible {
 /* ---------- Spec Utility Classes ---------- */
 .app-shell {
   background:
-    radial-gradient(110% 55% at 15% -10%, var(--bg-glow) 0%, transparent 65%),
-    radial-gradient(90% 45% at 88% 20%, var(--bg-glow-2) 0%, transparent 62%),
+    radial-gradient(120% 55% at 50% -10%, var(--bg-glow) 0%, rgba(0, 0, 0, 0) 68%),
+    radial-gradient(90% 45% at 85% 22%, var(--bg-glow-2) 0%, rgba(0, 0, 0, 0) 65%),
     var(--bg-canvas);
   color: var(--text-primary);
   border: 1px solid var(--border-strong);
@@ -1659,8 +1687,8 @@ a:focus-visible {
 
 .theme-spec-preview {
   background:
-    radial-gradient(110% 55% at 15% -10%, var(--bg-glow) 0%, transparent 65%),
-    radial-gradient(90% 45% at 88% 20%, var(--bg-glow-2) 0%, transparent 62%),
+    radial-gradient(120% 55% at 50% -10%, var(--bg-glow) 0%, rgba(0, 0, 0, 0) 68%),
+    radial-gradient(90% 45% at 85% 22%, var(--bg-glow-2) 0%, rgba(0, 0, 0, 0) 65%),
     var(--bg-canvas);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-shell);

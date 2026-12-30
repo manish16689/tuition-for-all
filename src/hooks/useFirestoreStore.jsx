@@ -282,7 +282,7 @@ export function StoreProvider({ children }) {
                 defaultLateFee: data.defaultLateFee ?? 0,
                 customFeeTemplate: data.customFeeTemplate ?? "",
                 customLogo: data.customLogo ?? "",
-                theme: data.theme ?? getCachedTheme(),
+                theme: normalizeThemeId(data.theme ?? getCachedTheme()),
                 geminiModel: data.geminiModel ?? "gemini-2.5-flash",
               }));
             } else {
@@ -419,10 +419,11 @@ export function StoreProvider({ children }) {
   // Profile & Settings update (uses updateDoc once profile exists to never touch immutable uid/email/createdAt)
   const updateSettings = useCallback(
     async (patch) => {
-      if (patch.theme) {
-        applyThemeToDom(patch.theme);
+      const safePatch = patch.theme !== undefined ? { ...patch, theme: normalizeThemeId(patch.theme) } : patch;
+      if (safePatch.theme) {
+        applyThemeToDom(safePatch.theme);
       }
-      setSettings((prev) => ({ ...prev, ...patch }));
+      setSettings((prev) => ({ ...prev, ...safePatch }));
       const uid = auth.currentUser?.uid;
       if (!uid) return;
       const mutable = {
