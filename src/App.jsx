@@ -11,7 +11,7 @@ import {
   CommandSearchModal,
   PinLockOverlay,
 } from "./components/Modals.jsx";
-import LoginPage from "./pages/LoginPage.jsx";
+import LoginPage, { NativeAuthBridge, getNativeAuthParams } from "./pages/LoginPage.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import StudentsPage from "./pages/StudentsPage.jsx";
 import StudentProfilePage from "./pages/StudentProfilePage.jsx";
@@ -29,6 +29,7 @@ function AppContent() {
   const [profileTab, setProfileTab] = useState("institute");
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [locked, setLocked] = useState(() => hasPinLock());
+  const nativeAuth = getNativeAuthParams();
 
   // Modals
   const [studentModal, setStudentModal] = useState(null); // { initial }
@@ -62,6 +63,16 @@ function AppContent() {
     else if (targetRoute === "profile" && !tab) setProfileTab("institute");
     setRoute(targetRoute);
   };
+
+  // Dedicated web -> Android APK OAuth return bridge (never drop APK users into the browser web app)
+  if (nativeAuth.active) {
+    return (
+      <>
+        <NativeAuthBridge stateNonce={nativeAuth.state} />
+        {toast && <div className={`toast ${toast.kind}`} role="status">{toast.msg}</div>}
+      </>
+    );
+  }
 
   if (!authReady) {
     return (

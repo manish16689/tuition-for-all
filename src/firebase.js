@@ -3,6 +3,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithCredential,
   signOut,
   onAuthStateChanged,
 } from "firebase/auth";
@@ -63,7 +64,7 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
-export { signInWithPopup, signOut, onAuthStateChanged };
+export { GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged };
 
 export const OperationType = {
   CREATE: "create",

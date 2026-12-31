@@ -15,7 +15,9 @@ import {
   auth,
   db,
   googleProvider,
+  GoogleAuthProvider,
   signInWithPopup,
+  signInWithCredential,
   signOut,
   onAuthStateChanged,
   OperationType,
@@ -396,6 +398,49 @@ export function StoreProvider({ children }) {
     } finally {
       setSigningIn(false);
     }
+  }, [showToast]);
+
+  // Complete Android APK Google Sign-In round-trip directly inside the app via signInWithCredential
+  useEffect(() => {
+    const completeNativeAuth = async (idToken) => {
+      if (!idToken || typeof idToken !== "string") return;
+      setSigningIn(true);
+      setAuthError("");
+      try {
+        const cred = GoogleAuthProvider.credential(idToken);
+        await signInWithCredential(auth, cred);
+        showToast("Signed in inside TuitionDesk", "success");
+      } catch (err) {
+        setAuthError(err?.message || "Could not complete Google Sign-In inside the app.");
+      } finally {
+        setSigningIn(false);
+      }
+    };
+
+    window.__tdCompleteNativeAuth = (idToken) => {
+      completeNativeAuth(idToken);
+    };
+
+    if (typeof window !== "undefined" && window.TuitionNative?.consumePendingNativeAuth) {
+      try {
+        const pending = window.TuitionNative.consumePendingNativeAuth();
+        if (pending) completeNativeAuth(pending);
+      } catch {
+        // ignore bridge error
+      }
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && !auth.currentUser) {
+        setSigningIn(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (window.__tdCompleteNativeAuth) delete window.__tdCompleteNativeAuth;
+    };
   }, [showToast]);
 
   const signOutUser = useCallback(async () => {

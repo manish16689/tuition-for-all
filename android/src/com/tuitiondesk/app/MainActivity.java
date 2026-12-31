@@ -5,6 +5,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.net.ConnectivityManager;
@@ -35,12 +36,17 @@ import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
@@ -54,6 +60,12 @@ import java.util.Map;
 public class MainActivity extends Activity {
     private static final String APP_HOST = "appassets.tuitiondesk.app";
     private static final String START_URL = "https://" + APP_HOST + "/index.html";
+    private static final String AUTH_SCHEME = "tuitiondesk";
+    private static final String AUTH_HOST = "auth";
+    private static final String AUTH_PREFS = "td_native_auth";
+    private static final String KEY_AUTH_STATE = "pending_state";
+    private static final String ALLOWED_AUTH_ORIGIN = "https://tuitiondesk-273294328138.asia-east1.run.app";
+    private static final String ALLOWED_AUTH_ORIGIN_ALT = "https://manish16689.github.io/tuition-for-all";
     private static final int FILE_CHOOSER_REQ = 1042;
 
     private FrameLayout rootLayout;
@@ -62,6 +74,7 @@ public class MainActivity extends Activity {
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
     private boolean pageReady = false;
+    private volatile String pendingIdToken = null;
 
     @Override
     @SuppressWarnings("SetJavaScriptEnabled")
@@ -137,6 +150,7 @@ public class MainActivity extends Activity {
                 super.onPageFinished(view, url);
                 pageReady = true;
                 notifyWebNetwork(isConnectedNow());
+                deliverPendingAuthIfReady();
             }
         });
 
@@ -176,7 +190,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        applySystemBars("#ffffff", false);
+        applySystemBars("#F8F9FA", false);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -185,6 +199,8 @@ public class MainActivity extends Activity {
             );
         }
 
+        handleAuthIntent(getIntent());
+
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
@@ -192,6 +208,70 @@ public class MainActivity extends Activity {
         }
 
         registerNetworkWatcher();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthIntent(intent);
+    }
+
+    private void handleAuthIntent(Intent intent) {
+        if (intent == null || intent.getData() == null) return;
+        Uri data = intent.getData();
+        if (!AUTH_SCHEME.equalsIgnoreCase(data.getScheme()) || !AUTH_HOST.equalsIgnoreCase(data.getHost())) {
+            return;
+        }
+        String returnedState = data.getQueryParameter("state");
+        String idToken = data.getQueryParameter("id_token");
+        SharedPreferences prefs = getSharedPreferences(AUTH_PREFS, MODE_PRIVATE);
+        String expectedState = prefs.getString(KEY_AUTH_STATE, null);
+        // Single-use nonce: clear immediately before processing
+        prefs.edit().remove(KEY_AUTH_STATE).apply();
+
+        if (expectedState == null || returnedState == null
+                || !MessageDigest.isEqual(
+                        expectedState.getBytes(StandardCharsets.UTF_8),
+                        returnedState.getBytes(StandardCharsets.UTF_8))) {
+            Toast.makeText(this, "Sign-in session expired. Please try again.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (idToken == null || idToken.length() > 8192
+                || !idToken.matches("^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$")) {
+            Toast.makeText(this, "Invalid Google sign-in token. Please try again.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        // Clear intent data so rotation or resume doesn't replay it
+        intent.setData(null);
+        pendingIdToken = idToken;
+        Toast.makeText(this, "Completing Google Sign-In…", Toast.LENGTH_SHORT).show();
+        deliverPendingAuthIfReady();
+    }
+
+    private void deliverPendingAuthIfReady() {
+        final String token = pendingIdToken;
+        if (!pageReady || webView == null || token == null) return;
+        runOnUiThread(() -> {
+            String js = "(function(){try{if(window.__tdCompleteNativeAuth){window.__tdCompleteNativeAuth("
+                    + JSONObject.quote(token)
+                    + ");return true;}return false;}catch(e){return false;}})();";
+            webView.evaluateJavascript(js, res -> {
+                if ("true".equals(res)) {
+                    pendingIdToken = null;
+                }
+            });
+        });
+    }
+
+    private static String generateNonceHex() {
+        byte[] buf = new byte[32];
+        new SecureRandom().nextBytes(buf);
+        StringBuilder sb = new StringBuilder(64);
+        for (byte b : buf) {
+            sb.append(String.format(Locale.ROOT, "%02x", b));
+        }
+        return sb.toString();
     }
 
     private boolean isConnectedNow() {
@@ -396,6 +476,29 @@ public class MainActivity extends Activity {
     }
 
     private class TuitionNativeBridge {
+        @JavascriptInterface
+        public void startNativeGoogleSignIn(String baseUrl) {
+            String target = ALLOWED_AUTH_ORIGIN;
+            if (baseUrl != null && (baseUrl.startsWith(ALLOWED_AUTH_ORIGIN) || baseUrl.startsWith(ALLOWED_AUTH_ORIGIN_ALT))) {
+                target = baseUrl;
+            }
+            String state = generateNonceHex();
+            getSharedPreferences(AUTH_PREFS, MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_AUTH_STATE, state)
+                    .apply();
+            final String authUrl = target + (target.contains("?") ? "&" : "?")
+                    + "native_auth=1&state=" + Uri.encode(state);
+            runOnUiThread(() -> openExternalUri(Uri.parse(authUrl)));
+        }
+
+        @JavascriptInterface
+        public String consumePendingNativeAuth() {
+            String token = pendingIdToken;
+            pendingIdToken = null;
+            return token;
+        }
+
         @JavascriptInterface
         public void openExternal(String url) {
             if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) return;

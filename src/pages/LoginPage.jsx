@@ -1,7 +1,19 @@
 import React, { useState } from "react";
-import { ShieldCheck, WifiOff, ExternalLink, Sun, Moon, SlidersHorizontal, RotateCcw } from "lucide-react";
+import { ShieldCheck, WifiOff, ExternalLink, Sun, Moon, SlidersHorizontal, RotateCcw, Smartphone } from "lucide-react";
+import { auth, googleProvider, GoogleAuthProvider, signInWithPopup } from "../firebase.js";
 import { useStore } from "../hooks/useFirestoreStore.jsx";
 import { THEME_PRESETS, PALETTE_FAMILIES, THEME_OPTION_GROUPS } from "../data/ncert.js";
+
+const LIVE_WEB_URL = "https://tuitiondesk-273294328138.asia-east1.run.app";
+
+export function getNativeAuthParams() {
+  if (typeof window === "undefined") return { active: false, state: "" };
+  const params = new URLSearchParams(window.location.search);
+  const active = params.get("native_auth") === "1";
+  const rawState = params.get("state") || "";
+  const validState = /^[a-f0-9]{32,128}$/i.test(rawState) ? rawState : "";
+  return { active, state: validState };
+}
 
 function GoogleMark() {
   return (
@@ -11,6 +23,92 @@ function GoogleMark() {
       <path fill="#FBBC05" d="M5.28 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.27a12 12 0 0 0 0 10.8l4.01-3.1z" />
       <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.6 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.6l4.01 3.1c.95-2.84 3.6-4.95 6.72-4.95z" />
     </svg>
+  );
+}
+
+export function NativeAuthBridge({ stateNonce }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [returnUrl, setReturnUrl] = useState("");
+
+  const handleBridgeSignIn = async () => {
+    if (!stateNonce) {
+      setErr("Invalid app sign-in link. Go back to the TuitionDesk app and tap Continue with Google again.");
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const cred = GoogleAuthProvider.credentialFromResult(result);
+      const idToken = cred?.idToken || result?._tokenResponse?.oauthIdToken || "";
+      if (!idToken) {
+        throw new Error("Google did not return an ID token. Please try again.");
+      }
+      const query = new URLSearchParams({ id_token: idToken, state: stateNonce }).toString();
+      const intentUrl = `intent://auth?${query}#Intent;scheme=tuitiondesk;package=com.tuitiondesk.app;end`;
+      setReturnUrl(intentUrl);
+      window.location.href = intentUrl;
+    } catch (e) {
+      const code = e?.code || "";
+      if (code === "auth/popup-blocked") {
+        setErr("Popup blocked. Allow popups for this page and tap Continue with Google again.");
+      } else if (code === "auth/popup-closed-by-user") {
+        setErr("Sign-in window was closed before completing.");
+      } else {
+        setErr(e?.message || "Could not complete Google Sign-In.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="login-shell">
+      <header className="login-topbar">
+        <div className="brand-btn">
+          <img src="./icons/icon.svg" alt="" className="brand-tile" />
+          <strong style={{ fontSize: "1rem" }}>TuitionDesk</strong>
+        </div>
+      </header>
+
+      <main className="login-stage">
+        <div>
+          <h1>{returnUrl ? "Returning to App…" : "Sign in for TuitionDesk App"}</h1>
+          <p className="subtitle" style={{ marginTop: 8 }}>
+            {returnUrl
+              ? "Tap the button below if the TuitionDesk app doesn't open automatically."
+              : "Pick your Google account once — you'll be taken straight back into the app."}
+          </p>
+        </div>
+
+        <div className="login-card">
+          {returnUrl ? (
+            <a href={returnUrl} className="btn-google" style={{ textDecoration: "none" }}>
+              <Smartphone size={19} />
+              <span>Open TuitionDesk App</span>
+            </a>
+          ) : (
+            <button type="button" className="btn-google" onClick={handleBridgeSignIn} disabled={busy || !stateNonce}>
+              <GoogleMark />
+              <span>{busy ? "Opening Google Sign-In…" : "Continue with Google"}</span>
+            </button>
+          )}
+
+          {err && (
+            <div className="login-alert" role="alert">
+              {err}
+            </div>
+          )}
+
+          {!stateNonce && !err && (
+            <div className="login-alert" role="alert">
+              Missing sign-in session. Please launch sign-in from the TuitionDesk app.
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
   );
 }
 
@@ -36,7 +134,6 @@ export default function LoginPage() {
     ? currentTheme.split("-")[0]
     : "neutral";
   const isNativeApk = typeof window !== "undefined" && Boolean(window.TuitionNative);
-  const liveWebUrl = "https://tuitiondesk-273294328138.asia-east1.run.app";
 
   const toggleLightDark = () => {
     updateSettings({ theme: `${currentFamily}-${isDark ? "light" : "dark"}` });
@@ -81,8 +178,8 @@ export default function LoginPage() {
               type="button"
               className="btn-google"
               onClick={() => {
-                if (isNativeApk && window.TuitionNative?.openExternal) {
-                  window.TuitionNative.openExternal(liveWebUrl);
+                if (isNativeApk && window.TuitionNative?.startNativeGoogleSignIn) {
+                  window.TuitionNative.startNativeGoogleSignIn(LIVE_WEB_URL);
                   return;
                 }
                 signInWithGoogle();
@@ -91,13 +188,15 @@ export default function LoginPage() {
             >
               <GoogleMark />
               <span>
-                {isNativeApk
-                  ? "Open Browser to Sign in with Google"
-                  : signingIn
-                    ? "Opening Google Sign-In…"
-                    : "Continue with Google"}
+                {signingIn ? "Signing in with Google…" : "Continue with Google"}
               </span>
             </button>
+
+            {isNativeApk && (
+              <p className="muted" style={{ fontSize: "0.75rem", textAlign: "center", marginTop: -4 }}>
+                Verifies your Google account securely, then returns right back inside the app.
+              </p>
+            )}
 
             {authError && (
               <div className="login-alert" role="alert">
@@ -105,10 +204,10 @@ export default function LoginPage() {
               </div>
             )}
 
-            {(showOpenInBrowser || isNativeApk) && (
+            {showOpenInBrowser && !isNativeApk && (
               <a
                 className="btn btn-soft btn-sm"
-                href={isNativeApk ? liveWebUrl : standaloneUrl}
+                href={standaloneUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{ width: "100%" }}
