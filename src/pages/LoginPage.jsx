@@ -3,6 +3,7 @@ import { ShieldCheck, WifiOff, ExternalLink, Sun, Moon, SlidersHorizontal, Rotat
 import { auth, googleProvider, GoogleAuthProvider, signInWithPopup } from "../firebase.js";
 import { useStore } from "../hooks/useFirestoreStore.jsx";
 import { THEME_PRESETS, PALETTE_FAMILIES, THEME_OPTION_GROUPS } from "../data/ncert.js";
+import { useBackHandler } from "../utils/backNav.js";
 
 const LIVE_WEB_URL = "https://tuitiondesk-273294328138.asia-east1.run.app";
 
@@ -127,6 +128,9 @@ export default function LoginPage() {
   } = useStore();
   const [mode, setMode] = useState("signin");
   const [customOpen, setCustomOpen] = useState(false);
+
+  useBackHandler(mode === "about", () => setMode("signin"));
+  useBackHandler(customOpen, () => setCustomOpen(false));
 
   const currentTheme = String(settings.theme || "neutral-light");
   const isDark = currentTheme.endsWith("-dark");

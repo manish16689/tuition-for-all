@@ -3,6 +3,7 @@ import { Plus, Trash2, Upload, Eye, AlertTriangle, Check } from "lucide-react";
 import { useStore } from "../hooks/useFirestoreStore.jsx";
 import { CLASSES, SUBJECTS } from "../data/ncert.js";
 import { getTodayISO, formatDate, idbPutFile, getStudentTestResults } from "../utils/helpers.js";
+import { useBackHandler } from "../utils/backNav.js";
 import { ModalFrame } from "../components/Modals.jsx";
 
 export default function TestsPage({ onOpenStudent, onPreviewFile }) {
@@ -11,6 +12,9 @@ export default function TestsPage({ onOpenStudent, onPreviewFile }) {
   const [activeTestId, setActiveTestId] = useState(null);
   const [form, setForm] = useState({ title: "", subject: "Maths", date: getTodayISO(), studentClass: "Class 8", batch: "", maxMarks: 25 });
   const [scoreDraft, setScoreDraft] = useState({});
+
+  useBackHandler(creating, () => setCreating(false));
+  useBackHandler(Boolean(activeTestId), () => setActiveTestId(null));
 
   const activeStudents = students.filter((s) => s.status === "active");
   const sortedTests = [...tests].sort((a, b) => (b.date || "").localeCompare(a.date || ""));

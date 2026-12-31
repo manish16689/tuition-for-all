@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { StoreProvider, useStore } from "./hooks/useFirestoreStore.jsx";
 import AppShell from "./components/AppShell.jsx";
 import {
@@ -22,6 +22,7 @@ import SyllabusPage from "./pages/SyllabusPage.jsx";
 import UpdatesPage from "./pages/UpdatesPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
 import { hasPinLock } from "./utils/helpers.js";
+import { runTopBackHandler, useBackHandler, setBrowserOverlaySync, consumeSuppressedPop } from "./utils/backNav.js";
 
 function AppContent() {
   const { user, authReady, dataLoading, toast, deleteStudent, clearAllAccountData, showToast } = useStore();
@@ -40,6 +41,163 @@ function AppContent() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [confirmModal, setConfirmModal] = useState(null);
 
+  // Route history stack for Android APK hardware/gesture back & mobile browser back
+  const historyRef = useRef([{ route: "home", studentId: null, profileTab: "institute" }]);
+  const currentRef = useRef({ route: "home", studentId: null, profileTab: "institute" });
+  const userRef = useRef(user);
+  const lockedRef = useRef(locked);
+  const lastExitRef = useRef(0);
+  const isNativeApk = typeof window !== "undefined" && Boolean(window.TuitionNative);
+
+  currentRef.current = { route, studentId: selectedStudentId, profileTab };
+  userRef.current = user;
+  lockedRef.current = locked;
+
+  const applyNavSnapshot = useCallback((snap) => {
+    setRoute(snap.route || "home");
+    setSelectedStudentId(snap.studentId ?? null);
+    setProfileTab(snap.profileTab || "institute");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, []);
+
+  const pushNav = useCallback(
+    (nextRoute, nextStudentId = null, nextProfileTab = "institute") => {
+      const next = { route: nextRoute, studentId: nextStudentId, profileTab: nextProfileTab };
+      const stack = historyRef.current;
+      const top = stack[stack.length - 1];
+      if (top && top.route === next.route && top.studentId === next.studentId && top.profileTab === next.profileTab) {
+        return;
+      }
+      // Keep history lean (cap at 30 entries)
+      if (stack.length >= 30) stack.shift();
+      stack.push(next);
+      lastExitRef.current = 0;
+      applyNavSnapshot(next);
+      if (!isNativeApk && typeof window !== "undefined") {
+        const nextState = { tdNav: true, ...next, depth: stack.length - 1 };
+        if (window.history.state?.tdOverlay) {
+          window.history.replaceState(nextState, "");
+        } else {
+          window.history.pushState(nextState, "");
+        }
+      }
+    },
+    [applyNavSnapshot, isNativeApk]
+  );
+
+  // Register top-level modal back handlers (LIFO — topmost closes first)
+  useBackHandler(Boolean(studentModal), () => setStudentModal(null));
+  useBackHandler(Boolean(paymentModal), () => setPaymentModal(null));
+  useBackHandler(Boolean(receiptModal), () => setReceiptModal(null));
+  useBackHandler(csvOpen, () => setCsvOpen(false));
+  useBackHandler(Boolean(fileViewer), () => setFileViewer(null));
+  useBackHandler(searchOpen, () => setSearchOpen(false));
+  useBackHandler(Boolean(confirmModal), () => setConfirmModal(null));
+
+  // Clear stale route stack whenever signed out
+  useEffect(() => {
+    if (!user) {
+      historyRef.current = [{ route: "home", studentId: null, profileTab: "institute" }];
+      setRoute("home");
+      setSelectedStudentId(null);
+      setProfileTab("institute");
+      if (!isNativeApk && !nativeAuth.active && typeof window !== "undefined") {
+        window.history.replaceState(
+          { tdNav: true, route: "home", studentId: null, profileTab: "institute", depth: 0 },
+          ""
+        );
+      }
+    }
+  }, [user, isNativeApk, nativeAuth.active]);
+
+  // Android APK back button / gesture handler + mobile browser popstate sync
+  useEffect(() => {
+    const syncBrowser = !isNativeApk && !nativeAuth.active;
+    setBrowserOverlaySync(syncBrowser);
+
+    const handleHardwareBack = () => {
+      // 1. While behind PIN lock, only allow double-back to exit
+      if (!lockedRef.current) {
+        // 2. Close topmost open modal, sheet, dropdown, or login panel
+        if (runTopBackHandler()) {
+          lastExitRef.current = 0;
+          return true;
+        }
+        // 3. Pop in-app navigation history while signed in
+        if (userRef.current) {
+          const stack = historyRef.current;
+          if (stack.length > 1) {
+            stack.pop();
+            const prev = stack[stack.length - 1];
+            lastExitRef.current = 0;
+            applyNavSnapshot(prev);
+            return true;
+          }
+          if (currentRef.current.route !== "home") {
+            const home = { route: "home", studentId: null, profileTab: "institute" };
+            historyRef.current = [home];
+            lastExitRef.current = 0;
+            applyNavSnapshot(home);
+            return true;
+          }
+        }
+      }
+      // 4. Double-back within 2s to exit app cleanly
+      const now = Date.now();
+      if (now - lastExitRef.current < 2000) {
+        return false;
+      }
+      lastExitRef.current = now;
+      showToast("Press back again to exit", "info");
+      return true;
+    };
+
+    window.__tdHandleBack = handleHardwareBack;
+
+    let onPopState = null;
+    if (syncBrowser) {
+      if (!window.history.state?.tdNav) {
+        window.history.replaceState(
+          { tdNav: true, route: "home", studentId: null, profileTab: "institute", depth: 0 },
+          ""
+        );
+      }
+      onPopState = (ev) => {
+        if (consumeSuppressedPop()) return;
+        if (lockedRef.current) return;
+        if (runTopBackHandler()) {
+          return;
+        }
+        if (userRef.current && ev.state?.tdNav) {
+          const target = {
+            route: ev.state.route || "home",
+            studentId: ev.state.studentId ?? null,
+            profileTab: ev.state.profileTab || "institute",
+          };
+          const stack = historyRef.current;
+          if (typeof ev.state.depth === "number" && ev.state.depth >= 0 && ev.state.depth < stack.length) {
+            stack.length = ev.state.depth + 1;
+            stack[stack.length - 1] = target;
+          } else {
+            historyRef.current = [target];
+          }
+          applyNavSnapshot(target);
+        } else if (userRef.current && currentRef.current.route !== "home") {
+          const home = { route: "home", studentId: null, profileTab: "institute" };
+          historyRef.current = [home];
+          applyNavSnapshot(home);
+        }
+      };
+      window.addEventListener("popstate", onPopState);
+    }
+
+    return () => {
+      setBrowserOverlaySync(false);
+      if (window.__tdHandleBack === handleHardwareBack) delete window.__tdHandleBack;
+      if (onPopState) window.removeEventListener("popstate", onPopState);
+    };
+  }, [applyNavSnapshot, isNativeApk, nativeAuth.active, showToast]);
+
   // Cmd/Ctrl+K quick search shortcut
   useEffect(() => {
     const onKey = (e) => {
@@ -53,15 +211,26 @@ function AppContent() {
   }, [user]);
 
   const openStudent = (id) => {
-    setSelectedStudentId(id);
-    setRoute("studentProfile");
-    window.scrollTo({ top: 0, behavior: "instant" });
+    pushNav("studentProfile", id, profileTab);
   };
 
   const handleNavigate = (targetRoute, tab) => {
-    if (targetRoute === "profile" && tab) setProfileTab(tab);
-    else if (targetRoute === "profile" && !tab) setProfileTab("institute");
-    setRoute(targetRoute);
+    const nextTab = targetRoute === "profile" ? (tab || "institute") : profileTab;
+    pushNav(targetRoute, targetRoute === "studentProfile" ? selectedStudentId : null, nextTab);
+  };
+
+  const handleBackButton = () => {
+    const stack = historyRef.current;
+    if (stack.length > 1) {
+      if (!isNativeApk) {
+        window.history.back();
+        return;
+      }
+      stack.pop();
+      applyNavSnapshot(stack[stack.length - 1]);
+      return;
+    }
+    pushNav("students", null, profileTab);
   };
 
   // Dedicated web -> Android APK OAuth return bridge (never drop APK users into the browser web app)
@@ -136,7 +305,7 @@ function AppContent() {
         {route === "studentProfile" && (
           <StudentProfilePage
             studentId={selectedStudentId}
-            onBack={() => setRoute("students")}
+            onBack={handleBackButton}
             onEditStudent={(stu) => setStudentModal({ initial: stu })}
             onRecordPayment={(student, monthKey, existing) => setPaymentModal({ student, monthKey, existing })}
             onViewReceipt={(student, payment) => setReceiptModal({ student, payment })}
@@ -149,7 +318,7 @@ function AppContent() {
                 onConfirm: async () => {
                   await deleteStudent(stu.id);
                   showToast("Student deleted", "info");
-                  setRoute("students");
+                  handleNavigate("students");
                 },
               })
             }
@@ -236,7 +405,7 @@ function AppContent() {
 
       {searchOpen && (
         <CommandSearchModal
-          onNavigate={setRoute}
+          onNavigate={handleNavigate}
           onOpenStudent={openStudent}
           onClose={() => setSearchOpen(false)}
         />

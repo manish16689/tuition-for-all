@@ -23,6 +23,7 @@ import {
 import { useStore } from "../hooks/useFirestoreStore.jsx";
 import { THEME_PRESETS, PALETTE_FAMILIES } from "../data/ncert.js";
 import { getInitials, computeMonthlyFeeStats, getCurrentMonthKey } from "../utils/helpers.js";
+import { useBackHandler } from "../utils/backNav.js";
 
 export function Avatar({ photoURL, name, size = "" }) {
   const [imgErr, setImgErr] = useState(false);
@@ -61,6 +62,10 @@ export default function AppShell({ route, onNavigate, onOpenSearch, children }) 
   const [moreOpen, setMoreOpen] = useState(false);
   const [deskMoreOpen, setDeskMoreOpen] = useState(false);
   const [themeOpen, setThemeOpen] = useState(false);
+
+  useBackHandler(deskMoreOpen, () => setDeskMoreOpen(false));
+  useBackHandler(themeOpen, () => setThemeOpen(false));
+  useBackHandler(moreOpen, () => setMoreOpen(false));
 
   const monthStats = computeMonthlyFeeStats(students, payments, getCurrentMonthKey(), settings.defaultDueDay);
   const overdueCount = monthStats.overdueCount;
