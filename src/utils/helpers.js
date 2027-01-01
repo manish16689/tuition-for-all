@@ -408,14 +408,66 @@ export function fillTemplate(tpl, ctx) {
   return out;
 }
 
-export function getBuiltInTemplate(key, settings = DEFAULT_SETTINGS) {
+export function getBuiltInTemplate(key, settings = DEFAULT_SETTINGS, langOverride = "") {
   const brand = settings.tuitionName || DEFAULT_BRAND_NAME;
-  if (key === "fee" && (settings.customFeeTemplate || "").trim()) {
+  if (key === "fee" && !langOverride && (settings.customFeeTemplate || "").trim()) {
     return settings.customFeeTemplate.trim();
   }
-  const lang = UPD_TPL[settings.waLang] ? settings.waLang : "english";
+  const candidate = langOverride || settings.waLang;
+  const lang = UPD_TPL[candidate] ? candidate : "english";
   const fn = UPD_TPL[lang]?.[key];
   return fn ? fn(brand) : "";
+}
+
+export function formatTime12h(hhmm) {
+  if (!hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm)) return "";
+  const [hRaw, mRaw] = hhmm.split(":").map(Number);
+  if (hRaw < 0 || hRaw > 23 || mRaw < 0 || mRaw > 59) return "";
+  const suffix = hRaw >= 12 ? "PM" : "AM";
+  const h12 = hRaw % 12 === 0 ? 12 : hRaw % 12;
+  return `${h12}:${String(mRaw).padStart(2, "0")} ${suffix}`;
+}
+
+export function openExternalUrl(url) {
+  if (!url) return false;
+  if (typeof window !== "undefined" && window.TuitionNative?.openExternal) {
+    window.TuitionNative.openExternal(url);
+    return true;
+  }
+  if (typeof window !== "undefined") {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return true;
+  }
+  return false;
+}
+
+export async function copyTextSafe(text) {
+  const value = String(text ?? "");
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // fallback below for WebView / restricted clipboard contexts
+  }
+  try {
+    if (typeof document === "undefined") return false;
+    const ta = document.createElement("textarea");
+    ta.value = value;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, value.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return Boolean(ok);
+  } catch {
+    return false;
+  }
 }
 
 // ---------- CSV Helpers (RFC-4180 + formula-injection protection) ----------
