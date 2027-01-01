@@ -11,6 +11,9 @@ import {
   Check,
   AlertCircle,
   History,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { useStore } from "../hooks/useFirestoreStore.jsx";
 import { UPD_LABELS, TEMPLATE_VARS, NCERT_SYLLABUS } from "../data/ncert.js";
@@ -32,12 +35,32 @@ import {
   openExternalUrl,
   copyTextSafe,
 } from "../utils/helpers.js";
+import { useBackHandler } from "../utils/backNav.js";
 
 const MAX_DRAFT_LEN = 2000;
 
 function firstSubjectForClass(cls) {
   const subjects = Object.keys(NCERT_SYLLABUS[cls] || {});
   return subjects.includes("Maths") ? "Maths" : subjects[0] || "";
+}
+
+function useIsMobileViewport() {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 959px)").matches : false
+  );
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const mq = window.matchMedia("(max-width: 959px)");
+    const onChange = (e) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    if (mq.addEventListener) {
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+  return isMobile;
 }
 
 export default function UpdatesPage() {
@@ -55,6 +78,10 @@ export default function UpdatesPage() {
     deleteUpdateLog,
     showToast,
   } = useStore();
+
+  const isMobile = useIsMobileViewport();
+  const [mobileTab, setMobileTab] = useState("compose"); // "compose" | "send" | "history"
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const initialLang = settings.waLang === "hinglish" ? "hinglish" : "english";
   const [tplLang, setTplLang] = useState(initialLang);
@@ -81,6 +108,12 @@ export default function UpdatesPage() {
 
   const textareaRef = useRef(null);
   const activeLogRef = useRef({ id: null, ts: null });
+
+  // Android / mobile browser Back steps from Send or History back to Compose
+  useBackHandler(isMobile && mobileTab !== "compose", () => {
+    setMobileTab("compose");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  });
 
   // Sync default class picker if active students use another NCERT class
   useEffect(() => {
@@ -170,6 +203,8 @@ export default function UpdatesPage() {
     [queue, sentIds]
   );
 
+  const progressPct = queue.length > 0 ? Math.round((sentInQueueCount / queue.length) * 100) : 0;
+
   const formattedUpcomingDate = upcomingDate ? formatDate(upcomingDate) : formatDate(today);
   const formattedUpcomingTime = formatTime12h(upcomingTime);
   const hasSeparateTimeLine = /^Time:[ \t]*$/im.test(text);
@@ -191,11 +226,17 @@ export default function UpdatesPage() {
     activeLogRef.current = { id: null, ts: null };
   };
 
+  const goMobileTab = (tab) => {
+    setMobileTab(tab);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
   const selectBuiltIn = (key, lang = tplLang) => {
     setActiveTpl(key);
     setActiveSavedId(null);
     setText(getBuiltInTemplate(key, settings, lang === initialLang ? "" : lang));
     resetSendProgress();
+    if (key === "test") setDetailsOpen(true);
   };
 
   const switchLang = (nextLang) => {
@@ -424,7 +465,7 @@ export default function UpdatesPage() {
     setActiveTpl("");
     setActiveSavedId(null);
     resetSendProgress();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    goMobileTab("compose");
     showToast("Loaded draft from history", "info");
   };
 
@@ -435,6 +476,7 @@ export default function UpdatesPage() {
   );
 
   const showsFeeFields = activeTpl === "fee" || text.includes("{fee}") || text.includes("{month}");
+  const showTopicFields = !isMobile || detailsOpen || text.includes("{topic}");
   const previewStudent = remaining[0] || queue[0] || null;
   const previewHasPhone = previewStudent ? Boolean(cleanPhone(previewStudent.phone, settings.countryCode)) : true;
 
@@ -447,21 +489,53 @@ export default function UpdatesPage() {
 
   return (
     <>
-      <div className="page-header">
+      <div className="upd-head-bar">
         <div>
-          <h1>Parent Updates</h1>
-          <p>Compose once with custom dates, personalize automatically, and send via WhatsApp</p>
+          <h1>{isMobile ? "Updates" : "Parent Updates"}</h1>
+          <p className="upd-head-sub">Compose once with custom dates, personalize automatically, and send via WhatsApp</p>
         </div>
         <button type="button" className="btn btn-surface btn-sm" onClick={copyGroup}>
-          <Copy size={15} /> Copy Group Msg
+          <Copy size={14} /> {isMobile ? "Copy Group" : "Copy Group Msg"}
         </button>
       </div>
 
-      <div className="grid-2">
-        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {/* Mobile-only segmented pill tabs (replaces stacked desktop wall) */}
+      <div className="upd-mobile-tabs" role="tablist" aria-label="Updates sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "compose"}
+          className={`upd-tab-btn ${mobileTab === "compose" ? "active" : ""}`}
+          onClick={() => goMobileTab("compose")}
+        >
+          Compose
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "send"}
+          className={`upd-tab-btn ${mobileTab === "send" ? "active" : ""}`}
+          onClick={() => goMobileTab("send")}
+        >
+          Send <span className="upd-tab-pill tnum">{remaining.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileTab === "history"}
+          className={`upd-tab-btn ${mobileTab === "history" ? "active" : ""}`}
+          onClick={() => goMobileTab("history")}
+        >
+          History {updateLogs.length > 0 && <span className="upd-tab-pill tnum">{updateLogs.length}</span>}
+        </button>
+      </div>
+
+      <div className="upd-grid">
+        {/* ---------- Column 1: Compose ---------- */}
+        <div className={`card upd-col-compose ${mobileTab !== "compose" ? "is-hidden-mobile" : ""}`}>
           <div>
             <div className="upd-section-head">
-              <div className="nav-group-label" style={{ padding: 0 }}>Built-in Templates</div>
+              <div className="nav-group-label" style={{ padding: 0 }}>Templates</div>
               <div className="tf-tabs" role="tablist" aria-label="Template language">
                 <button
                   type="button"
@@ -483,7 +557,7 @@ export default function UpdatesPage() {
                 </button>
               </div>
             </div>
-            <div className="chip-row">
+            <div className="upd-chip-strip">
               {UPD_LABELS.map(([k, label]) => (
                 <button
                   key={k}
@@ -500,8 +574,8 @@ export default function UpdatesPage() {
 
           {updateTemplates.length > 0 && (
             <div>
-              <div className="nav-group-label" style={{ paddingLeft: 0 }}>Saved Templates</div>
-              <div className="chip-row">
+              <div className="nav-group-label" style={{ paddingLeft: 0 }}>Saved</div>
+              <div className="upd-chip-strip">
                 {updateTemplates.map((t) => (
                   <span key={t.id} className={`upd-saved-chip ${activeSavedId === t.id ? "active" : ""}`}>
                     <button
@@ -530,18 +604,18 @@ export default function UpdatesPage() {
             </div>
           )}
 
-          {/* Custom Upcoming Date, Optional Time, Fee Month & Topic Picker */}
+          {/* Compact Upcoming Date, Optional Time & Collapsible Topic Picker */}
           <div className="upd-subpanel">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.82rem", fontWeight: 700 }}>
-                <Calendar size={14} /> Upcoming Date &amp; Details
+                <Calendar size={14} /> Upcoming Date
               </span>
               <span className="badge badge-neutral tnum">{resolvedTestDate}</span>
             </div>
 
-            <div className="form-grid form-grid-2" style={{ gap: 10 }}>
+            <div className="upd-datetime-grid">
               <div className="field">
-                <label htmlFor="upd-upcoming-date">Upcoming Date (<code>{"{testdate}"}</code>)</label>
+                <label htmlFor="upd-upcoming-date">Date ({isMobile ? "{" + "testdate}" : <code>{"{testdate}"}</code>})</label>
                 <input
                   id="upd-upcoming-date"
                   type="date"
@@ -554,30 +628,35 @@ export default function UpdatesPage() {
                 />
               </div>
               <div className="field">
-                <label htmlFor="upd-upcoming-time" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <Clock size={12} /> Time (optional)
-                </label>
-                <div style={{ display: "flex", gap: 6 }}>
-                  <input
-                    id="upd-upcoming-time"
-                    type="time"
-                    className="input tnum"
-                    value={upcomingTime}
-                    onChange={(e) => {
-                      setUpcomingTime(e.target.value);
-                      resetSendProgress();
-                    }}
-                  />
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
+                  <label htmlFor="upd-upcoming-time" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <Clock size={12} /> Time (opt.)
+                  </label>
                   {upcomingTime && (
-                    <button type="button" className="btn btn-soft btn-xs" onClick={() => setUpcomingTime("")}>
+                    <button
+                      type="button"
+                      style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--accent)", lineHeight: 1 }}
+                      aria-label="Clear time"
+                      onClick={() => setUpcomingTime("")}
+                    >
                       Clear
                     </button>
                   )}
                 </div>
+                <input
+                  id="upd-upcoming-time"
+                  type="time"
+                  className="input tnum"
+                  value={upcomingTime}
+                  onChange={(e) => {
+                    setUpcomingTime(e.target.value);
+                    resetSendProgress();
+                  }}
+                />
               </div>
             </div>
 
-            <div className="chip-row" style={{ gap: 6 }}>
+            <div className="upd-chip-strip">
               {[
                 ["Today", 0],
                 ["Tomorrow", 1],
@@ -621,34 +700,52 @@ export default function UpdatesPage() {
               </div>
             )}
 
-            <div className="form-grid form-grid-3" style={{ gap: 8 }}>
-              <select className="select" aria-label="Topic class" value={topicClass} onChange={(e) => handleTopicClassChange(e.target.value)}>
-                {Object.keys(NCERT_SYLLABUS).map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <select className="select" aria-label="Topic subject" value={topicSubj} onChange={(e) => handleTopicSubjChange(e.target.value)}>
-                {subjectOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-              <select
-                className="select"
-                aria-label="Pick NCERT chapter"
-                value={chapters.includes(pickedTopic) ? pickedTopic : ""}
-                onChange={(e) => setPickedTopic(e.target.value)}
+            {isMobile && !text.includes("{topic}") && (
+              <button
+                type="button"
+                className="upd-details-toggle"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen((v) => !v)}
               >
-                <option value="">Chapter picker…</option>
-                {chapters.map((ch) => <option key={ch} value={ch}>{ch}</option>)}
-              </select>
-            </div>
+                <span>
+                  Topic &amp; Subject{pickedTopic ? `: ${topicSubj} · ${pickedTopic}` : ` (${topicSubj})`}
+                </span>
+                {detailsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </button>
+            )}
 
-            <div className="field">
-              <label htmlFor="upd-custom-topic">Topic text (<code>{"{topic}"}</code> — pick above or type custom)</label>
-              <input
-                id="upd-custom-topic"
-                className="input"
-                placeholder="e.g. Linear Equations Ex 2.1"
-                value={pickedTopic}
-                onChange={(e) => setPickedTopic(e.target.value)}
-              />
-            </div>
+            {showTopicFields && (
+              <div className="upd-details-body">
+                <div className="upd-topic-grid">
+                  <select className="select" aria-label="Topic class" value={topicClass} onChange={(e) => handleTopicClassChange(e.target.value)}>
+                    {Object.keys(NCERT_SYLLABUS).map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <select className="select" aria-label="Topic subject" value={topicSubj} onChange={(e) => handleTopicSubjChange(e.target.value)}>
+                    {subjectOptions.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                  <select
+                    className="select select-chapter"
+                    aria-label="Pick NCERT chapter"
+                    value={chapters.includes(pickedTopic) ? pickedTopic : ""}
+                    onChange={(e) => setPickedTopic(e.target.value)}
+                  >
+                    <option value="">Chapter picker…</option>
+                    {chapters.map((ch) => <option key={ch} value={ch}>{ch}</option>)}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="upd-custom-topic">Topic text (<code>{"{topic}"}</code>)</label>
+                  <input
+                    id="upd-custom-topic"
+                    className="input"
+                    placeholder="Pick above or type custom topic"
+                    value={pickedTopic}
+                    onChange={(e) => setPickedTopic(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="field">
@@ -663,7 +760,7 @@ export default function UpdatesPage() {
               ref={textareaRef}
               className="textarea"
               maxLength={MAX_DRAFT_LEN}
-              style={{ minHeight: 150 }}
+              style={{ minHeight: isMobile ? 118 : 150 }}
               value={text}
               onChange={(e) => {
                 setText(e.target.value);
@@ -672,7 +769,7 @@ export default function UpdatesPage() {
             />
           </div>
 
-          <div className="chip-row" style={{ gap: 5 }}>
+          <div className="upd-chip-strip" aria-label="Insert variable chips">
             {TEMPLATE_VARS.map((v) => (
               <button
                 key={v}
@@ -704,16 +801,30 @@ export default function UpdatesPage() {
               <BookmarkPlus size={15} /> {savingTpl ? "Saving…" : "Save"}
             </button>
           </div>
+
+          <button
+            type="button"
+            className="btn btn-primary upd-mobile-only"
+            style={{ width: "100%", justifyContent: "center" }}
+            onClick={() => goMobileTab("send")}
+          >
+            Review &amp; Send ({remaining.length}) <ArrowRight size={16} />
+          </button>
         </div>
 
-        <div className="list-stack" style={{ gap: 14 }}>
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+        {/* ---------- Column 2: Send Queue + Recent History ---------- */}
+        <div className={`upd-col-right ${mobileTab === "compose" ? "is-hidden-mobile" : ""}`}>
+          <div className={`card upd-send-card ${mobileTab !== "send" ? "is-hidden-mobile" : ""}`}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
               <h2 style={{ fontSize: "1rem" }}>Audience &amp; Send Queue</h2>
               <span className="badge badge-paid tnum">{sentInQueueCount} / {queue.length} sent</span>
             </div>
 
-            <div className="chip-row">
+            <div className="upd-progress-bar" aria-label="Send progress">
+              <div className="upd-progress-fill" style={{ width: `${progressPct}%` }} />
+            </div>
+
+            <div className="upd-chip-strip">
               {[
                 ["all", "All Active"],
                 ["fee", "Fee Pending"],
@@ -763,11 +874,11 @@ export default function UpdatesPage() {
               {previewStudent ? buildForStudent(previewStudent) : audienceEmptyCopy[audience]}
             </div>
 
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 8 }}>
               <button
                 type="button"
                 className="btn btn-wa"
-                style={{ flex: 1, minWidth: 180 }}
+                style={{ flex: 1, minWidth: 0 }}
                 disabled={!remaining.length || !text.trim()}
                 onClick={handleSendNext}
               >
@@ -879,15 +990,17 @@ export default function UpdatesPage() {
             </div>
           </div>
 
-          {updateLogs.length > 0 && (
-            <div className="card card-compact">
-              <h2 style={{ fontSize: "0.95rem", marginBottom: 8, display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <History size={15} /> Recent History
-              </h2>
+          <div className={`card card-compact upd-history-card ${mobileTab !== "history" ? "is-hidden-mobile" : ""}`}>
+            <h2 style={{ fontSize: "0.95rem", marginBottom: 10, display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <History size={15} /> Recent History
+            </h2>
+            {updateLogs.length === 0 ? (
+              <div className="upd-empty">No updates sent yet. Sent batches appear here so you can reuse them anytime.</div>
+            ) : (
               <div className="list-stack" style={{ gap: 7 }}>
                 {[...updateLogs]
                   .sort((a, b) => (b.ts || 0) - (a.ts || 0))
-                  .slice(0, 6)
+                  .slice(0, 8)
                   .map((l) => (
                     <div key={l.id} className="list-row" style={{ padding: "8px 10px", gap: 8 }}>
                       <div style={{ minWidth: 0, flex: 1 }}>
@@ -911,8 +1024,8 @@ export default function UpdatesPage() {
                     </div>
                   ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </>

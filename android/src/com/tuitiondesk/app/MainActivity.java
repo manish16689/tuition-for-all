@@ -116,7 +116,7 @@ public class MainActivity extends Activity {
         ws.setDatabaseEnabled(true);
         ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(true);
-        ws.setLoadWithOverviewMode(true);
+        ws.setLoadWithOverviewMode(false);
         ws.setUseWideViewPort(true);
         ws.setSupportZoom(false);
         ws.setMediaPlaybackRequiresUserGesture(false);
